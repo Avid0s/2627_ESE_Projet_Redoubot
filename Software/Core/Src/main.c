@@ -136,11 +136,9 @@ int main(void)
   /* USER CODE BEGIN WHILE */
 	while (1)
 	{
-		Neo_SetAll(255, 0, 0);
-		Neo_Show();
+		Neo_LightUp(255);
 		HAL_Delay(1000);
-		Neo_SetAll(0, 0, 255);
-		Neo_Show();
+		Neo_TurnOff();
 		HAL_Delay(1000);
     /* USER CODE END WHILE */
 

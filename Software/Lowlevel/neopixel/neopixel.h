@@ -8,6 +8,8 @@
 #define NEO_NUM_LEDS  12
 
 void              Neo_Init(void);
+void 			  Neo_LightUp(uint8_t luminosity);
+void 			  Neo_TurnOff(void);
 void              Neo_SetPixel(uint16_t idx, uint8_t r, uint8_t g, uint8_t b);
 void              Neo_SetAll(uint8_t r, uint8_t g, uint8_t b);
 void              Neo_Wheel(uint16_t pos, uint8_t brightness, uint8_t *r, uint8_t *g, uint8_t *b);
