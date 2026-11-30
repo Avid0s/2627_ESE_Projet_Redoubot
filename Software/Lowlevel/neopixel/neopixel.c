@@ -26,6 +26,12 @@ static uint8_t           pixels[NEO_NUM_LEDS][3];   /* stored as G, R, B */
 static uint16_t          dmaBuf[NEO_BUF_LEN];
 static volatile uint8_t  busy = 0;
 
+void Neo_Init(void)
+{
+    Neo_SetAll(0, 0, 0);
+    Neo_Show();
+}
+
 void Neo_LightUp(uint8_t luminosity){
 	Neo_SetAll(luminosity, luminosity, luminosity);
 	Neo_Show();
@@ -36,35 +42,17 @@ void Neo_TurnOff(void){
 	Neo_Show();
 }
 
+void Neo_SetAll(uint8_t r, uint8_t g, uint8_t b)
+{
+    for (uint16_t i = 0; i < NEO_NUM_LEDS; i++) Neo_SetPixel(i, r, g, b);
+}
+
 void Neo_SetPixel(uint16_t idx, uint8_t r, uint8_t g, uint8_t b)
 {
     if (idx >= NEO_NUM_LEDS) return;
     pixels[idx][0] = g;
     pixels[idx][1] = r;
     pixels[idx][2] = b;
-}
-
-void Neo_SetAll(uint8_t r, uint8_t g, uint8_t b)
-{
-    for (uint16_t i = 0; i < NEO_NUM_LEDS; i++) Neo_SetPixel(i, r, g, b);
-}
-
-/* pos 0..767 -> smooth RGB colour wheel, scaled by brightness (0..255) */
-void Neo_Wheel(uint16_t pos, uint8_t brightness, uint8_t *r, uint8_t *g, uint8_t *b)
-{
-    pos %= 768;
-    uint8_t seg = pos >> 8;
-    uint8_t x   = pos & 0xFF;
-    uint8_t rr, gg, bb;
-
-    switch (seg) {
-        case 0:  rr = 255 - x; gg = x;       bb = 0;       break;
-        case 1:  rr = 0;       gg = 255 - x; bb = x;       break;
-        default: rr = x;       gg = 0;       bb = 255 - x; break;
-    }
-    *r = (rr * brightness) >> 8;
-    *g = (gg * brightness) >> 8;
-    *b = (bb * brightness) >> 8;
 }
 
 HAL_StatusTypeDef Neo_Show(void)
@@ -87,16 +75,6 @@ HAL_StatusTypeDef Neo_Show(void)
                                                  (uint32_t *)dmaBuf, NEO_BUF_LEN);
     if (st != HAL_OK) busy = 0;
     return st;
-}
-
-uint8_t Neo_IsBusy(void) { return busy; }
-
-void Neo_Init(void)
-{
-    /* TIM3 + DMA are already set up by MX_TIM3_Init() / MX_DMA_Init() */
-    Neo_SetAll(0, 0, 0);
-    Neo_Show();
-    while (busy) { }
 }
 
 /* Called by HAL when the last DMA word has been written to CCR1 */

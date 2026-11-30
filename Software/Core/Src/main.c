@@ -137,9 +137,17 @@ int main(void)
 	while (1)
 	{
 		Neo_LightUp(255);
-		HAL_Delay(1000);
+		HAL_Delay(500);
+		Neo_LightUp(200);
+		HAL_Delay(500);
+		Neo_LightUp(150);
+		HAL_Delay(500);
+		Neo_LightUp(100);
+		HAL_Delay(500);
+		Neo_LightUp(50);
+		HAL_Delay(500);
 		Neo_TurnOff();
-		HAL_Delay(1000);
+		HAL_Delay(500);
     /* USER CODE END WHILE */
 
     /* USER CODE BEGIN 3 */
