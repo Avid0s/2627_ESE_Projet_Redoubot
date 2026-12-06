@@ -21,7 +21,7 @@
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
-#include "neopixel.h"
+#include "app.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -122,26 +122,14 @@ int main(void)
   MX_TIM15_Init();
   MX_USART1_UART_Init();
   /* USER CODE BEGIN 2 */
-	Neo_Init();
-	/*
-	for (uint16_t i = 0; i < NEO_NUM_LEDS; i++) {
-		Neo_SetPixel(i, 0, 0, 40);
-		while (Neo_Show() == HAL_BUSY) { }
-		HAL_Delay(500);
-	}
-	*/
+	app_init();
   /* USER CODE END 2 */
 
   /* Infinite loop */
   /* USER CODE BEGIN WHILE */
 	while (1)
 	{
-		Neo_SetAll(255, 0, 0);
-		Neo_Show();
-		HAL_Delay(1000);
-		Neo_SetAll(0, 0, 255);
-		Neo_Show();
-		HAL_Delay(1000);
+		app_process();
     /* USER CODE END WHILE */
 
     /* USER CODE BEGIN 3 */
