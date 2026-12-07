@@ -128,7 +128,7 @@ int main(void)
 	HAL_Delay(100);
 
 	// Régler le volume à 20 (sur 30 max)
-	DFPlayer_SetVolume(50);
+	DFPlayer_SetVolume(20);
 	HAL_Delay(100);
 
 	// Jouer le premier fichier (ex: 0001.mp3 à la racine ou dans /mp3)
@@ -145,7 +145,7 @@ int main(void)
     /* USER CODE BEGIN 3 */
 		if (!DFPlayer_IsPlaying()) {
 		        HAL_Delay(1000);
-		        DFPlayer_PlayTrack(2);
+		        DFPlayer_PlayTrack(3);
 		}
 
 	}
