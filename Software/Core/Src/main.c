@@ -24,6 +24,8 @@
 #include "bq25896.h"
 #include "Fuel_Gauge.h"
 #include <stdio.h>
+#include "app.h"
+#include "dfplayer.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -139,6 +141,16 @@ int main(void)
 
   // 2. Init Jauge BQ27220 : remplace 1000 par la capacité réelle de ta LiPo (en mAh)
   status_gauge = BQ27220_Init(&hi2c3, &test_gauge, 1000U);
+	app_init();
+	DFPlayer_Init(&huart3);
+	HAL_Delay(100);
+
+	// Régler le volume à 20 (sur 30 max)
+	DFPlayer_SetVolume(20);
+	HAL_Delay(100);
+
+	// Jouer le premier fichier (ex: 0001.mp3 à la racine ou dans /mp3)
+	DFPlayer_PlayTrack(1);
   /* USER CODE END 2 */
 
   /* Infinite loop */
@@ -166,9 +178,15 @@ int main(void)
            test_gauge.soc_percent, test_gauge.remaining_cap_mah);
 
     HAL_Delay(1000);
+    
+    app_process();
     /* USER CODE END WHILE */
 
     /* USER CODE BEGIN 3 */
+		if (!DFPlayer_IsPlaying()) {
+		        HAL_Delay(1000);
+		        DFPlayer_PlayTrack(3);
+		}
   }
   /* USER CODE END 3 */
 }
@@ -727,7 +745,7 @@ static void MX_USART3_UART_Init(void)
 
   /* USER CODE END USART3_Init 1 */
   huart3.Instance = USART3;
-  huart3.Init.BaudRate = 115200;
+  huart3.Init.BaudRate = 9600;
   huart3.Init.WordLength = UART_WORDLENGTH_8B;
   huart3.Init.StopBits = UART_STOPBITS_1;
   huart3.Init.Parity = UART_PARITY_NONE;
@@ -853,11 +871,11 @@ static void MX_GPIO_Init(void)
 void Error_Handler(void)
 {
   /* USER CODE BEGIN Error_Handler_Debug */
-  /* User can add his own implementation to report the HAL error return state */
-  __disable_irq();
-  while (1)
-  {
-  }
+	/* User can add his own implementation to report the HAL error return state */
+	__disable_irq();
+	while (1)
+	{
+	}
   /* USER CODE END Error_Handler_Debug */
 }
 #ifdef USE_FULL_ASSERT
@@ -871,7 +889,7 @@ void Error_Handler(void)
 void assert_failed(uint8_t *file, uint32_t line)
 {
   /* USER CODE BEGIN 6 */
-  /* User can add his own implementation to report the file name and line number,
+	/* User can add his own implementation to report the file name and line number,
      ex: printf("Wrong parameters value: file %s on line %d\r\n", file, line) */
   /* USER CODE END 6 */
 }
