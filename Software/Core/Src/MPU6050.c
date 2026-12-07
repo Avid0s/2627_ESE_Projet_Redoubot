@@ -30,7 +30,6 @@
 
 /* Includes */
 #include "MPU6050.h"
-#include "stm32f10x_i2c.h"
 
 /** @defgroup MPU6050_Library
  * @{
@@ -57,7 +56,7 @@ void MPU6050_Initialize()
  */
 bool MPU6050_TestConnection()
 {
-    return MPU6050_GetDeviceID() == 0x34 ? TRUE : FALSE; //0b110100; 8-bit representation in hex = 0x34
+    return MPU6050_GetDeviceID() == 0x34 ? true : false; //0b110100; 8-bit representation in hex = 0x34
 }
 // WHO_AM_I register
 
@@ -197,7 +196,7 @@ bool MPU6050_GetSleepModeStatus()
 {
     uint8_t tmp;
     MPU6050_ReadBit(MPU6050_DEFAULT_ADDRESS, MPU6050_RA_PWR_MGMT_1, MPU6050_PWR1_SLEEP_BIT, &tmp);
-    return tmp == 0x00 ? FALSE : TRUE;
+    return tmp == 0x00 ? false : true;
 }
 
 /** Set sleep mode status.
@@ -216,16 +215,16 @@ void MPU6050_SetSleepModeStatus(FunctionalState NewState)
  * @param AccelGyro 16-bit signed integer array of length 6
  * @see MPU6050_RA_ACCEL_XOUT_H
  */
-void MPU6050_GetRawAccelGyro(s16* AccelGyro)
+void MPU6050_GetRawAccelGyro(int16_t* AccelGyro)
 {
-    u8 tmpBuffer[14];
+    uint8_t tmpBuffer[14];
     MPU6050_I2C_BufferRead(MPU6050_DEFAULT_ADDRESS, tmpBuffer, MPU6050_RA_ACCEL_XOUT_H, 14);
     /* Get acceleration */
     for (int i = 0; i < 3; i++)
-        AccelGyro[i] = ((s16) ((u16) tmpBuffer[2 * i] << 8) + tmpBuffer[2 * i + 1]);
+        AccelGyro[i] = ((int16_t) ((uint16_t) tmpBuffer[2 * i] << 8) + tmpBuffer[2 * i + 1]);
     /* Get Angular rate */
     for (int i = 4; i < 7; i++)
-        AccelGyro[i - 1] = ((s16) ((u16) tmpBuffer[2 * i] << 8) + tmpBuffer[2 * i + 1]);
+        AccelGyro[i - 1] = ((int16_t) ((uint16_t) tmpBuffer[2 * i] << 8) + tmpBuffer[2 * i + 1]);
 
 }
 
@@ -307,37 +306,13 @@ void MPU6050_ReadBit(uint8_t slaveAddr, uint8_t regAddr, uint8_t bitNum, uint8_t
 }
 
 /**
- * @brief  Initializes the I2C peripheral used to drive the MPU6050
+ * @brief  Initializes the I2C peripheral used to drive the MPU6050.
+ *         I2C3 is initialized by MX_I2C3_Init() in main.c.
  * @param  None
  * @return None
  */
 void MPU6050_I2C_Init()
 {
-    I2C_InitTypeDef I2C_InitStructure;
-    GPIO_InitTypeDef GPIO_InitStructure;
-
-    /* Enable I2C and GPIO clocks */
-    RCC_APB1PeriphClockCmd(MPU6050_I2C_RCC_Periph, ENABLE);
-    RCC_APB2PeriphClockCmd(MPU6050_I2C_RCC_Port, ENABLE);
-
-    /* Configure I2C pins: SCL and SDA */
-    GPIO_InitStructure.GPIO_Pin = MPU6050_I2C_SCL_Pin | MPU6050_I2C_SDA_Pin;
-    GPIO_InitStructure.GPIO_Speed = GPIO_Speed_50MHz;
-    GPIO_InitStructure.GPIO_Mode = GPIO_Mode_AF_OD;
-    GPIO_Init(MPU6050_I2C_Port, &GPIO_InitStructure);
-
-    /* I2C configuration */
-    I2C_InitStructure.I2C_Mode = I2C_Mode_I2C;
-    I2C_InitStructure.I2C_DutyCycle = I2C_DutyCycle_2;
-    I2C_InitStructure.I2C_OwnAddress1 = MPU6050_DEFAULT_ADDRESS; // MPU6050 7-bit adress = 0x68, 8-bit adress = 0xD0;
-    I2C_InitStructure.I2C_Ack = I2C_Ack_Enable;
-    I2C_InitStructure.I2C_AcknowledgedAddress = I2C_AcknowledgedAddress_7bit;
-    I2C_InitStructure.I2C_ClockSpeed = MPU6050_I2C_Speed;
-
-    /* Apply I2C configuration after enabling it */
-    I2C_Init(MPU6050_I2C, &I2C_InitStructure);
-    /* I2C Peripheral Enable */
-    I2C_Cmd(MPU6050_I2C, ENABLE);
 }
 
 /**
@@ -347,38 +322,9 @@ void MPU6050_I2C_Init()
  * @param  writeAddr : address of the register in which the data will be written
  * @return None
  */
-void MPU6050_I2C_ByteWrite(u8 slaveAddr, u8* pBuffer, u8 writeAddr)
+void MPU6050_I2C_ByteWrite(uint8_t slaveAddr, uint8_t* pBuffer, uint8_t writeAddr)
 {
-    // ENTR_CRT_SECTION();
-
-    /* Send START condition */
-    I2C_GenerateSTART(MPU6050_I2C, ENABLE);
-
-    /* Test on EV5 and clear it */
-    while (!I2C_CheckEvent(MPU6050_I2C, I2C_EVENT_MASTER_MODE_SELECT));
-
-    /* Send MPU6050 address for write */
-    I2C_Send7bitAddress(MPU6050_I2C, slaveAddr, I2C_Direction_Transmitter);
-
-    /* Test on EV6 and clear it */
-    while (!I2C_CheckEvent(MPU6050_I2C, I2C_EVENT_MASTER_TRANSMITTER_MODE_SELECTED));
-
-    /* Send the MPU6050's internal address to write to */
-    I2C_SendData(MPU6050_I2C, writeAddr);
-
-    /* Test on EV8 and clear it */
-    while (!I2C_CheckEvent(MPU6050_I2C, I2C_EVENT_MASTER_BYTE_TRANSMITTED));
-
-    /* Send the byte to be written */
-    I2C_SendData(MPU6050_I2C, *pBuffer);
-
-    /* Test on EV8 and clear it */
-    while (!I2C_CheckEvent(MPU6050_I2C, I2C_EVENT_MASTER_BYTE_TRANSMITTED));
-
-    /* Send STOP condition */
-    I2C_GenerateSTOP(MPU6050_I2C, ENABLE);
-
-    // EXT_CRT_SECTION();
+    HAL_I2C_Mem_Write(&MPU6050_I2C_HANDLE, slaveAddr, writeAddr, I2C_MEMADD_SIZE_8BIT, pBuffer, 1, MPU6050_I2C_TIMEOUT);
 }
 
 /**
@@ -386,78 +332,12 @@ void MPU6050_I2C_ByteWrite(u8 slaveAddr, u8* pBuffer, u8 writeAddr)
  * @param  slaveAddr  : slave address MPU6050_DEFAULT_ADDRESS
  * @param  pBuffer : pointer to the buffer that receives the data read from the MPU6050.
  * @param  readAddr : MPU6050's internal address to read from.
- * @param  NumByteToRead : number of bytes to read from the MPU6050 ( NumByteToRead >1  only for the Mgnetometer readinf).
+ * @param  NumByteToRead : number of bytes to read from the MPU6050.
  * @return None
  */
-void MPU6050_I2C_BufferRead(u8 slaveAddr, u8* pBuffer, u8 readAddr, u16 NumByteToRead)
+void MPU6050_I2C_BufferRead(uint8_t slaveAddr, uint8_t* pBuffer, uint8_t readAddr, uint16_t NumByteToRead)
 {
-    // ENTR_CRT_SECTION();
-
-    /* While the bus is busy */
-    while (I2C_GetFlagStatus(MPU6050_I2C, I2C_FLAG_BUSY));
-
-    /* Send START condition */
-    I2C_GenerateSTART(MPU6050_I2C, ENABLE);
-
-    /* Test on EV5 and clear it */
-    while (!I2C_CheckEvent(MPU6050_I2C, I2C_EVENT_MASTER_MODE_SELECT));
-
-    /* Send MPU6050 address for write */
-    I2C_Send7bitAddress(MPU6050_I2C, slaveAddr, I2C_Direction_Transmitter);
-
-    /* Test on EV6 and clear it */
-    while (!I2C_CheckEvent(MPU6050_I2C, I2C_EVENT_MASTER_TRANSMITTER_MODE_SELECTED));
-
-    /* Clear EV6 by setting again the PE bit */
-    I2C_Cmd(MPU6050_I2C, ENABLE);
-
-    /* Send the MPU6050's internal address to write to */
-    I2C_SendData(MPU6050_I2C, readAddr);
-
-    /* Test on EV8 and clear it */
-    while (!I2C_CheckEvent(MPU6050_I2C, I2C_EVENT_MASTER_BYTE_TRANSMITTED));
-
-    /* Send STRAT condition a second time */
-    I2C_GenerateSTART(MPU6050_I2C, ENABLE);
-
-    /* Test on EV5 and clear it */
-    while (!I2C_CheckEvent(MPU6050_I2C, I2C_EVENT_MASTER_MODE_SELECT));
-
-    /* Send MPU6050 address for read */
-    I2C_Send7bitAddress(MPU6050_I2C, slaveAddr, I2C_Direction_Receiver);
-
-    /* Test on EV6 and clear it */
-    while (!I2C_CheckEvent(MPU6050_I2C, I2C_EVENT_MASTER_RECEIVER_MODE_SELECTED));
-
-    /* While there is data to be read */
-    while (NumByteToRead)
-    {
-        if (NumByteToRead == 1)
-        {
-            /* Disable Acknowledgement */
-            I2C_AcknowledgeConfig(MPU6050_I2C, DISABLE);
-
-            /* Send STOP Condition */
-            I2C_GenerateSTOP(MPU6050_I2C, ENABLE);
-        }
-
-        /* Test on EV7 and clear it */
-        if (I2C_CheckEvent(MPU6050_I2C, I2C_EVENT_MASTER_BYTE_RECEIVED))
-        {
-            /* Read a byte from the MPU6050 */
-            *pBuffer = I2C_ReceiveData(MPU6050_I2C);
-
-            /* Point to the next location where the byte read will be saved */
-            pBuffer++;
-
-            /* Decrement the read bytes counter */
-            NumByteToRead--;
-        }
-    }
-
-    /* Enable Acknowledgement to be ready for another reception */
-    I2C_AcknowledgeConfig(MPU6050_I2C, ENABLE);
-    // EXT_CRT_SECTION();
+    HAL_I2C_Mem_Read(&MPU6050_I2C_HANDLE, slaveAddr, readAddr, I2C_MEMADD_SIZE_8BIT, pBuffer, NumByteToRead, MPU6050_I2C_TIMEOUT);
 }
 /**
  * @}
