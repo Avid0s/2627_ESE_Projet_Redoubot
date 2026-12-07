@@ -14,6 +14,7 @@
 #define BQ25896_REG03_SYS_MIN       0x03U // Charge enable & VSYS_MIN
 #define BQ25896_REG04_ICHG          0x04U // Fast Charge Current Limit
 #define BQ25896_REG07_TIMER_WDT     0x07U // Watchdog Timer & Safety Timer
+#define BQ25896_REG0A_BOOST_CTRL    0x0AU // Boost Voltage (BOOSTV) & Current Limit (BOOST_LIM)
 #define BQ25896_REG0B_STATUS        0x0BU // État VBUS, Charge Status, Power Good
 #define BQ25896_REG0C_FAULT         0x0CU // Registre des défauts (NTC/TS, OVP, etc.)
 #define BQ25896_REG0E_BATV          0x0EU // Tension batterie mesurée par ADC
@@ -32,6 +33,7 @@ typedef enum {
 typedef struct {
     bool                  is_present;    // True si le composant répond sur l'I2C
     bool                  vbus_connected;// True si câble USB/chargeur branché (PG_STAT)
+    bool                  otg_active;    // True si le mode OTG Boost 5V est actif (VBUS_STAT == 111)
     BQ25896_ChargeState_t charge_state;  // État actuel de la charge
     uint8_t               fault_reg;     // Valeur brute REG0C (0 = aucun défaut)
     uint16_t              vbat_mv;       // Tension VBAT lue par l'ADC du BQ25896
@@ -42,5 +44,6 @@ typedef struct {
 HAL_StatusTypeDef BQ25896_Init(I2C_HandleTypeDef *hi2c, BQ25896_Status_t *status, uint16_t charge_current_ma);
 HAL_StatusTypeDef BQ25896_Update(I2C_HandleTypeDef *hi2c, BQ25896_Status_t *status);
 HAL_StatusTypeDef BQ25896_SetChargeEnable(I2C_HandleTypeDef *hi2c, bool enable);
+HAL_StatusTypeDef BQ25896_SetOtgEnable(I2C_HandleTypeDef *hi2c, bool enable);
 
 #endif // BQ25896_H

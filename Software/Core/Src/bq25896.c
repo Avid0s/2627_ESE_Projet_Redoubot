@@ -19,6 +19,10 @@ static HAL_StatusTypeDef BQ25896_UpdateBits(I2C_HandleTypeDef *hi2c, uint8_t reg
 }
 
 HAL_StatusTypeDef BQ25896_Init(I2C_HandleTypeDef *hi2c, BQ25896_Status_t *status, uint16_t charge_current_ma) {
+    if (hi2c == NULL || status == NULL) {
+        return HAL_ERROR;
+    }
+
     status->is_present = false;
 
     // 1. Vérifier présence sur le bus I2C
@@ -34,36 +38,55 @@ HAL_StatusTypeDef BQ25896_Init(I2C_HandleTypeDef *hi2c, BQ25896_Status_t *status
     }
     status->is_present = true;
 
-    // 3. Désactiver le Watchdog I2C (REG07, bits [5:4] = 00)
+    // 3. S'assurer que le mode HIZ est désactivé (REG00, bit 7 = 0)
+    if (BQ25896_UpdateBits(hi2c, BQ25896_REG00_ILIM, 0x80U, 0x00U) != HAL_OK) return HAL_ERROR;
+
+    // 4. Désactiver le Watchdog I2C (REG07, bits [5:4] = 00)
     // Indispensable pour éviter que la puce ne réinitialise nos réglages toutes les 40s
     if (BQ25896_UpdateBits(hi2c, BQ25896_REG07_TIMER_WDT, 0x30U, 0x00U) != HAL_OK) return HAL_ERROR;
 
-    // 4. Régler VSYS_MIN à 3.5V (bits [3:1] = 101) et activer la charge (bit 4 = 1) dans REG03
+    // 5. Régler VSYS_MIN à 3.5V (bits [3:1] = 101) et activer la charge (bit 4 = 1) dans REG03
     // Protège l'alimentation système lors des pics de courant des moteurs
     if (BQ25896_UpdateBits(hi2c, BQ25896_REG03_SYS_MIN, 0x1EU, 0x1AU) != HAL_OK) return HAL_ERROR;
 
-    // 5. Régler le courant de charge rapide (REG04, pas de 64 mA, max 3008 mA)
+    // 6. Régler le courant de charge rapide (REG04, pas de 64 mA, max 3008 mA)
     // Pour une petite LiPo (ex: 500-1000 mAh), limiter à ~512 mA (0x08) ou 1024 mA (0x10)
     if (charge_current_ma > 3008U) charge_current_ma = 3008U;
     uint8_t ichg_code = (uint8_t)(charge_current_ma / 64U);
     if (BQ25896_UpdateBits(hi2c, BQ25896_REG04_ICHG, 0x7FU, ichg_code) != HAL_OK) return HAL_ERROR;
 
-    // 6. Activer la conversion ADC en mode continu (1 Hz) pour lire VBAT et VBUS (REG02, bits [7:6] = 11)
+    // 7. Activer la conversion ADC en mode continu (1 Hz) pour lire VBAT et VBUS (REG02, bits [7:6] = 11)
     if (BQ25896_UpdateBits(hi2c, BQ25896_REG02_ADC_CTRL, 0xC0U, 0xC0U) != HAL_OK) return HAL_ERROR;
 
     return BQ25896_Update(hi2c, status);
 }
 
 HAL_StatusTypeDef BQ25896_SetChargeEnable(I2C_HandleTypeDef *hi2c, bool enable) {
+    if (hi2c == NULL) {
+        return HAL_ERROR;
+    }
     // Bit 4 (CHG_CONFIG) de REG03
     return BQ25896_UpdateBits(hi2c, BQ25896_REG03_SYS_MIN, 0x10U, enable ? 0x10U : 0x00U);
 }
 
+HAL_StatusTypeDef BQ25896_SetOtgEnable(I2C_HandleTypeDef *hi2c, bool enable) {
+    if (hi2c == NULL) {
+        return HAL_ERROR;
+    }
+    // Bit 5 (OTG_CONFIG) de REG03 (requiert aussi la broche matérielle OTG à l'état HAUT)
+    return BQ25896_UpdateBits(hi2c, BQ25896_REG03_SYS_MIN, 0x20U, enable ? 0x20U : 0x00U);
+}
+
 HAL_StatusTypeDef BQ25896_Update(I2C_HandleTypeDef *hi2c, BQ25896_Status_t *status) {
+    if (hi2c == NULL || status == NULL) {
+        return HAL_ERROR;
+    }
+
     uint8_t reg_val = 0;
 
     // 1. Lecture REG0B (État global)
     if (BQ25896_ReadReg(hi2c, BQ25896_REG0B_STATUS, &reg_val) != HAL_OK) return HAL_ERROR;
+    status->otg_active     = ((reg_val & 0xE0U) == 0xE0U); // Bits [7:5] = VBUS_STAT == 111 (OTG)
     status->charge_state   = (BQ25896_ChargeState_t)((reg_val >> 3) & 0x03U);
     status->vbus_connected = ((reg_val & 0x04U) != 0U); // Bit 2 = PG_STAT (Power Good)
 
