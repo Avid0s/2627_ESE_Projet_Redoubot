@@ -49,6 +49,7 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     bsp/IO/bsp_io.c
     app/app.c
     app/app_io/app_io.c
+    Core/Src/dfplayer.c
 )
 
 # Add include paths

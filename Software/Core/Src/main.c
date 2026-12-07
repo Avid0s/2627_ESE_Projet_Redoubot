@@ -22,6 +22,7 @@
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
 #include "app.h"
+#include "dfplayer.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -123,6 +124,15 @@ int main(void)
   MX_USART1_UART_Init();
   /* USER CODE BEGIN 2 */
 	app_init();
+	DFPlayer_Init(&huart3);
+	HAL_Delay(100);
+
+	// Régler le volume à 20 (sur 30 max)
+	DFPlayer_SetVolume(50);
+	HAL_Delay(100);
+
+	// Jouer le premier fichier (ex: 0001.mp3 à la racine ou dans /mp3)
+	DFPlayer_PlayTrack(1);
   /* USER CODE END 2 */
 
   /* Infinite loop */
@@ -133,6 +143,11 @@ int main(void)
     /* USER CODE END WHILE */
 
     /* USER CODE BEGIN 3 */
+		if (!DFPlayer_IsPlaying()) {
+		        HAL_Delay(1000);
+		        DFPlayer_PlayTrack(2);
+		}
+
 	}
   /* USER CODE END 3 */
 }
@@ -691,7 +706,7 @@ static void MX_USART3_UART_Init(void)
 
   /* USER CODE END USART3_Init 1 */
   huart3.Instance = USART3;
-  huart3.Init.BaudRate = 115200;
+  huart3.Init.BaudRate = 9600;
   huart3.Init.WordLength = UART_WORDLENGTH_8B;
   huart3.Init.StopBits = UART_STOPBITS_1;
   huart3.Init.Parity = UART_PARITY_NONE;
