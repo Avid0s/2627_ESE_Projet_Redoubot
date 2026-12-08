@@ -85,7 +85,11 @@ static void MX_USART1_UART_Init(void);
 
 /* Private user code ---------------------------------------------------------*/
 /* USER CODE BEGIN 0 */
-
+int __io_putchar(int ch)
+{
+  HAL_UART_Transmit(&huart1, (uint8_t *)&ch, 1, HAL_MAX_DELAY);
+  return ch;
+}
 /* USER CODE END 0 */
 
 /**
@@ -168,14 +172,14 @@ int main(void)
       status_gauge = BQ27220_Update(&hi2c3, &test_gauge);
     }
 
-    // Optionnel : si tu as redirigé printf vers l'UART (ST-Link VCP ou HM-10)
-    printf("[BMS] OK=%d | OTG=%d | VBUS=%umV | VBAT=%umV | State=%d | Fault=0x%02X\r\n",
-           test_charger.is_present, test_charger.otg_active, test_charger.vbus_mv,
-           test_charger.vbat_mv, test_charger.charge_state, test_charger.fault_reg);
-
-    printf("[GAUGE] OK=%d | V=%umV | I=%dmA | SOC=%u%% | Rem=%umAh\r\n\r\n",
-           test_gauge.is_present, test_gauge.voltage_mv, test_gauge.current_ma,
-           test_gauge.soc_percent, test_gauge.remaining_cap_mah);
+//    // Optionnel : si tu as redirigé printf vers l'UART (ST-Link VCP ou HM-10)
+//    printf("[BMS] OK=%d | OTG=%d | VBUS=%umV | VBAT=%umV | State=%d | Fault=0x%02X\r\n",
+//           test_charger.is_present, test_charger.otg_active, test_charger.vbus_mv,
+//           test_charger.vbat_mv, test_charger.charge_state, test_charger.fault_reg);
+//
+//    printf("[GAUGE] OK=%d | V=%umV | I=%dmA | SOC=%u%% | Rem=%umAh\r\n\r\n",
+//           test_gauge.is_present, test_gauge.voltage_mv, test_gauge.current_ma,
+//           test_gauge.soc_percent, test_gauge.remaining_cap_mah);
 
     HAL_Delay(1000);
     
