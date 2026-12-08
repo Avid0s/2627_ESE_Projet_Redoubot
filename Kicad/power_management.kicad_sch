@@ -5265,12 +5265,6 @@
 		(uuid "700b83e9-9907-4e88-bd56-0a5d5d1a601d")
 	)
 	(junction
-		(at 99.06 50.8)
-		(diameter 0)
-		(color 0 0 0 0)
-		(uuid "7043a728-5b02-4ba3-b199-1cbd99d0468f")
-	)
-	(junction
 		(at 31.75 72.39)
 		(diameter 0)
 		(color 0 0 0 0)
@@ -5353,6 +5347,12 @@
 		(diameter 0)
 		(color 0 0 0 0)
 		(uuid "bf70d220-ad6e-45f5-bfa4-e955a65e58cf")
+	)
+	(junction
+		(at 99.06 50.8)
+		(diameter 0)
+		(color 0 0 0 0)
+		(uuid "c7966959-b115-47e0-89a7-65e3387a97bc")
 	)
 	(junction
 		(at 99.06 31.75)
@@ -7358,6 +7358,17 @@
 				)
 			)
 		)
+		(property "JLCPCB Part #" "C132827"
+			(at 59.69 160.02 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
 		(pin "3"
 			(uuid "0b599002-4f78-4a11-8342-e7f0a569b3a1")
 		)
@@ -7689,6 +7700,17 @@
 		)
 		(property "Description" "Resistor"
 			(at 30.48 127 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "JLCPCB Part #" "C25744"
+			(at 30.48 127 90)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -8965,6 +8987,17 @@
 				)
 			)
 		)
+		(property "JLCPCB Part #" "C706746"
+			(at 165.1 132.08 90)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
 		(pin "1"
 			(uuid "715afdfb-aeac-47d6-bec5-266212aeef2c")
 		)
@@ -9040,6 +9073,17 @@
 		)
 		(property "Description" "Resistor, small symbol"
 			(at 257.81 124.46 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "JLCPCB Part #" "C25905"
+			(at 257.81 124.46 90)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -9206,6 +9250,17 @@
 				)
 			)
 		)
+		(property "JLCPCB Part #" "C25879"
+			(at 54.61 66.04 90)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
 		(pin "1"
 			(uuid "477024df-34aa-4dfd-b3d6-40cf3b8129ac")
 		)
@@ -9216,6 +9271,84 @@
 			(project "Redoubot"
 				(path "/43131b41-4104-4cd6-9c2f-4d5da1687300/73350c17-84ab-42d8-b086-6cfec23927e8"
 					(reference "R10")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(symbol
+		(lib_id "power:VBUS")
+		(at 20.32 118.11 0)
+		(unit 1)
+		(body_style 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(dnp no)
+		(fields_autoplaced yes)
+		(uuid "32036880-f9a3-4ed4-ab3f-37bcc8eee078")
+		(property "Reference" "#PWR040"
+			(at 20.32 121.92 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Value" "VBUS"
+			(at 20.32 113.03 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Footprint" ""
+			(at 20.32 118.11 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" ""
+			(at 20.32 118.11 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" "Power symbol creates a global label with name \"VBUS\""
+			(at 20.32 118.11 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(pin "1"
+			(uuid "63661af3-fd76-495c-b42e-06c235147968")
+		)
+		(instances
+			(project "Redoubot"
+				(path "/43131b41-4104-4cd6-9c2f-4d5da1687300/73350c17-84ab-42d8-b086-6cfec23927e8"
+					(reference "#PWR040")
 					(unit 1)
 				)
 			)
@@ -9276,6 +9409,17 @@
 		)
 		(property "Description" "Resistor"
 			(at 38.1 87.63 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "JLCPCB Part #" "C25867"
+			(at 38.1 87.63 90)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -9511,6 +9655,17 @@
 		)
 		(property "Description" "Resistor, small US symbol"
 			(at 246.38 40.64 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "JLCPCB Part #" "C25744"
+			(at 246.38 40.64 90)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -10033,6 +10188,17 @@
 				)
 			)
 		)
+		(property "JLCPCB Part #" "C25744"
+			(at 198.12 31.75 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
 		(pin "1"
 			(uuid "f1c66dfd-fb19-4e11-948b-3a5f9e398112")
 		)
@@ -10121,84 +10287,6 @@
 			(project "Redoubot"
 				(path "/43131b41-4104-4cd6-9c2f-4d5da1687300/73350c17-84ab-42d8-b086-6cfec23927e8"
 					(reference "#PWR052")
-					(unit 1)
-				)
-			)
-		)
-	)
-	(symbol
-		(lib_id "power:VBUS")
-		(at 20.32 118.11 0)
-		(unit 1)
-		(body_style 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(in_pos_files yes)
-		(dnp no)
-		(fields_autoplaced yes)
-		(uuid "56377f50-dfc9-4c02-be13-6f8f3004bfa6")
-		(property "Reference" "#PWR042"
-			(at 20.32 121.92 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Value" "VBUS"
-			(at 20.32 113.03 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Footprint" ""
-			(at 20.32 118.11 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Datasheet" ""
-			(at 20.32 118.11 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Description" "Power symbol creates a global label with name \"VBUS\""
-			(at 20.32 118.11 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(pin "1"
-			(uuid "0272dab1-67e1-441d-adc8-84d0b153794a")
-		)
-		(instances
-			(project "Redoubot"
-				(path "/43131b41-4104-4cd6-9c2f-4d5da1687300/73350c17-84ab-42d8-b086-6cfec23927e8"
-					(reference "#PWR042")
 					(unit 1)
 				)
 			)
@@ -10343,6 +10431,17 @@
 		)
 		(property "Description" "Resistor, small symbol"
 			(at 257.81 119.38 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "JLCPCB Part #" "C25905"
+			(at 257.81 119.38 90)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -10614,6 +10713,17 @@
 				)
 			)
 		)
+		(property "JLCPCB Part #" ""
+			(at 234.95 130.81 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
 		(pin "B6"
 			(uuid "dd790afc-b464-41fe-ab75-26e1986a49b3")
 		)
@@ -10821,6 +10931,17 @@
 				)
 			)
 		)
+		(property "JLCPCB Part #" "C25117"
+			(at 265.43 91.44 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
 		(pin "2"
 			(uuid "0892fbd0-a1bd-471a-ac89-ec46ef971526")
 		)
@@ -10983,6 +11104,17 @@
 		)
 		(property "Description" "Resistor"
 			(at 44.45 87.63 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "JLCPCB Part #" "C25900"
+			(at 44.45 87.63 90)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -11156,6 +11288,17 @@
 			)
 		)
 		(property "Description" "Resistor"
+			(at 44.45 110.49 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "JLCPCB Part #" "C25744"
 			(at 44.45 110.49 0)
 			(hide yes)
 			(show_name no)
@@ -11712,6 +11855,17 @@
 				)
 			)
 		)
+		(property "JLCPCB Part #" "C25076"
+			(at 25.4 120.65 90)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
 		(pin "1"
 			(uuid "fbe4bd1c-2d10-4085-b01a-d2a6d373716b")
 		)
@@ -11861,6 +12015,17 @@
 			)
 		)
 		(property "Description" "Resistor, small symbol"
+			(at 243.84 91.44 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "JLCPCB Part #" "C11702"
 			(at 243.84 91.44 0)
 			(hide yes)
 			(show_name no)
@@ -12180,6 +12345,17 @@
 			)
 		)
 		(property "Description" ""
+			(at 50.8 127 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "JLCPCB Part #" "C155524"
 			(at 50.8 127 0)
 			(hide yes)
 			(show_name no)
@@ -12590,6 +12766,17 @@
 		)
 		(property "Description" "Inductor"
 			(at 113.03 31.75 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "JLCPCB Part #" "C42193"
+			(at 113.03 31.75 90)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -13148,6 +13335,17 @@
 				)
 			)
 		)
+		(property "JLCPCB Part #" "C25741"
+			(at 177.8 146.05 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
 		(pin "1"
 			(uuid "c20b4977-11a1-4857-9ea0-5729a01505ea")
 		)
@@ -13218,6 +13416,17 @@
 		)
 		(property "Description" "Resistor, small US symbol"
 			(at 255.27 52.07 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "JLCPCB Part #" "C105362"
+			(at 255.27 52.07 90)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -13408,7 +13617,6 @@
 		(on_board yes)
 		(in_pos_files yes)
 		(dnp no)
-		(fields_autoplaced yes)
 		(uuid "c8edacb8-213d-4752-a73f-c3d6334a4681")
 		(property "Reference" "U3"
 			(at 78.74 21.59 0)
@@ -13466,6 +13674,17 @@
 			)
 		)
 		(property "LCSC" "C181475"
+			(at 78.74 62.23 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "JLCPCB Part #" "C181475"
 			(at 78.74 62.23 0)
 			(hide yes)
 			(show_name no)
@@ -13702,6 +13921,17 @@
 				)
 			)
 		)
+		(property "JLCPCB Part #" "C25117"
+			(at 36.83 52.07 90)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
 		(pin "1"
 			(uuid "06b9d7de-e4f1-4971-b5c2-1aaa9b7b535c")
 		)
@@ -13772,6 +14002,17 @@
 		)
 		(property "Description" "Resistor"
 			(at 105.41 82.55 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "JLCPCB Part #" "C25744"
+			(at 105.41 82.55 90)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -14111,6 +14352,17 @@
 				)
 			)
 		)
+		(property "JLCPCB Part #" "C460232"
+			(at 146.05 128.27 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
 		(pin "3"
 			(uuid "d0f79670-8eed-4c0a-b4b7-507b5e458a77")
 		)
@@ -14195,6 +14447,17 @@
 			)
 		)
 		(property "Description" "Resistor"
+			(at 163.83 146.05 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "JLCPCB Part #" "C25741"
 			(at 163.83 146.05 0)
 			(hide yes)
 			(show_name no)
@@ -14469,7 +14732,7 @@
 				)
 			)
 		)
-		(property "JLCPCB Part #" "C5756798"
+		(property "JLCPCB Part #" "C965804"
 			(at 243.84 82.55 90)
 			(hide yes)
 			(show_name no)
@@ -14552,6 +14815,17 @@
 			)
 		)
 		(property "Description" "Resistor"
+			(at 105.41 91.44 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "JLCPCB Part #" "C25744"
 			(at 105.41 91.44 0)
 			(hide yes)
 			(show_name no)
@@ -14686,7 +14960,7 @@
 				)
 			)
 		)
-		(property "Footprint" "footprints_BQ27:YZF9_TEX"
+		(property "Footprint" "Package_BGA:BGA-9_1.6x1.6mm_Layout3x3_P0.5mm"
 			(at 200.66 39.37 0)
 			(hide yes)
 			(show_name no)
@@ -14722,6 +14996,17 @@
 			)
 		)
 		(property "LCSC" "C528617"
+			(at 200.66 39.37 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "JLCPCB Part #" "C528617"
 			(at 200.66 39.37 0)
 			(hide yes)
 			(show_name no)
@@ -14925,6 +15210,17 @@
 				)
 			)
 		)
+		(property "JLCPCB Part #" "C25867"
+			(at 31.75 87.63 90)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
 		(pin "1"
 			(uuid "5f7f6ab1-8673-491b-bbcf-2950ec9f5ac1")
 		)
@@ -14995,6 +15291,17 @@
 		)
 		(property "Description" "Resistor"
 			(at 54.61 59.69 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "JLCPCB Part #" "C25879"
+			(at 54.61 59.69 90)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)

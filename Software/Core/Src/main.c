@@ -24,6 +24,10 @@
 #include "mpu.h"
 #include "MPU6050.h"
 #include <stdio.h>
+#include "bq25896.h"
+#include "Fuel_Gauge.h"
+#include "app.h"
+#include "dfplayer.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -70,6 +74,10 @@ int16_t gyro[3] = {0};
 float angles_rad[3] = {0.0f};
 float angles_deg[3] = {0.0f};
 uint32_t last_tick = 0;
+BQ25896_Status_t test_charger = {0};
+BQ27220_Data_t test_gauge = {0};
+HAL_StatusTypeDef status_bms = HAL_ERROR;
+HAL_StatusTypeDef status_gauge = HAL_ERROR;
 /* USER CODE END PV */
 
 /* Private function prototypes -----------------------------------------------*/
@@ -92,10 +100,10 @@ static void MX_USART1_UART_Init(void);
 
 /* Private user code ---------------------------------------------------------*/
 /* USER CODE BEGIN 0 */
-int __io_putchar(int ch) {
-    // Write a single character via HAL UART
-    HAL_UART_Transmit(&huart2, (uint8_t *)&ch, 1, HAL_MAX_DELAY);
-    return ch;
+int __io_putchar(int ch)
+{
+  HAL_UART_Transmit(&huart1, (uint8_t *)&ch, 1, HAL_MAX_DELAY);
+  return ch;
 }
 /* USER CODE END 0 */
 
@@ -159,15 +167,61 @@ int main(void)
 	last_tick = HAL_GetTick();
 
 	printf("pre \r\n");
+  // 1. Init BMS BQ25896 : charge limitée à 512 mA pour petite LiPo
+  status_bms = BQ25896_Init(&hi2c1, &test_charger, 512U);
+
+  // Activer le mode OTG (Boost 5V) : broche matérielle GPIO_OTG_EN (PD2) + bit OTG_CONFIG (REG03[5])
+  HAL_GPIO_WritePin(GPIO_OTG_EN_GPIO_Port, GPIO_OTG_EN_Pin, GPIO_PIN_SET);
+  if (test_charger.is_present)
+  {
+    status_bms = BQ25896_SetOtgEnable(&hi2c1, true);
+  }
+
+  // 2. Init Jauge BQ27220 : remplace 1000 par la capacité réelle de ta LiPo (en mAh)
+  status_gauge = BQ27220_Init(&hi2c3, &test_gauge, 1000U);
+	app_init();
+	DFPlayer_Init(&huart3);
+	HAL_Delay(100);
+
+	// Régler le volume à 20 (sur 30 max)
+	DFPlayer_SetVolume(20);
+	HAL_Delay(100);
+
+	// Jouer le premier fichier (ex: 0001.mp3 à la racine ou dans /mp3)
+	DFPlayer_PlayTrack(1);
   /* USER CODE END 2 */
 
   /* Infinite loop */
   /* USER CODE BEGIN WHILE */
-	while (1)
-	{
+  while (1)
+  {
+    // Mise à jour des mesures toutes les secondes
+    if (test_charger.is_present)
+    {
+      status_bms = BQ25896_Update(&hi2c1, &test_charger);
+    }
+
+    if (test_gauge.is_present)
+    {
+      status_gauge = BQ27220_Update(&hi2c3, &test_gauge);
+    }
+
+//    // Optionnel : si tu as redirigé printf vers l'UART (ST-Link VCP ou HM-10)
+//    printf("[BMS] OK=%d | OTG=%d | VBUS=%umV | VBAT=%umV | State=%d | Fault=0x%02X\r\n",
+//           test_charger.is_present, test_charger.otg_active, test_charger.vbus_mv,
+//           test_charger.vbat_mv, test_charger.charge_state, test_charger.fault_reg);
+//
+//    printf("[GAUGE] OK=%d | V=%umV | I=%dmA | SOC=%u%% | Rem=%umAh\r\n\r\n",
+//           test_gauge.is_present, test_gauge.voltage_mv, test_gauge.current_ma,
+//           test_gauge.soc_percent, test_gauge.remaining_cap_mah);
+
+    HAL_Delay(1000);
+    
+    app_process();
     /* USER CODE END WHILE */
 
     /* USER CODE BEGIN 3 */
+    
 		uint32_t now = HAL_GetTick();
 		if (now - last_tick >= 10) {
 			float dt = (float)(now - last_tick) / 1000.0f;
@@ -188,7 +242,11 @@ int main(void)
 			        accel[0], accel[1], accel[2], gyro[0], gyro[1], gyro[2],
 			        angles_deg[0], angles_deg[1], angles_deg[2]);
 		}
-	}
+		if (!DFPlayer_IsPlaying()) {
+		        HAL_Delay(1000);
+		        DFPlayer_PlayTrack(3);
+		}
+  }
   /* USER CODE END 3 */
 }
 
