@@ -46,12 +46,37 @@ target_link_directories(${CMAKE_PROJECT_NAME} PRIVATE
 target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     # Add user sources here
     Lowlevel/APDS9960/APDS9960.c
+    Lowlevel/tof/tof.c
+    Lowlevel/tof_scan/tof_scan.c
+    Middleware/tof_app/tof_app.c
+    Lowlevel/driver/driver.c
+    Lowlevel/encoder/encoder.c
+    Middleware/motor/motor.c
+    Core/Src/mpu.c
+    Core/Src/MPU6050.c
+    Core/Src/bq25896.c
+    Core/Src/Fuel_Gauge.c
+    bsp/bsp.c
+    bsp/IO/bsp_io.c
+    app/app.c
+    app/app_io/app_io.c
+    Core/Src/dfplayer.c
 )
 
 # Add include paths
 target_include_directories(${CMAKE_PROJECT_NAME} PRIVATE
     # Add user defined include paths
     Lowlevel/APDS9960/
+    Lowlevel/tof
+    Lowlevel/tof_scan
+    Middleware/tof_app
+    Lowlevel/driver
+    Lowlevel/encoder
+    Middleware/motor
+    bsp/
+    bsp/IO/
+    app/
+    app/app_io/
 )
 
 # Add project symbols (macros)
