@@ -41,7 +41,7 @@ extern "C" {
 
 /* Exported constants --------------------------------------------------------*/
 /* USER CODE BEGIN EC */
-
+extern TIM_HandleTypeDef htim15;      // defined in main.c by CubeMX
 /* USER CODE END EC */
 
 /* Exported macro ------------------------------------------------------------*/
@@ -119,7 +119,9 @@ void Error_Handler(void);
 #define ENCODER2B_GPIO_Port GPIOB
 
 /* USER CODE BEGIN Private defines */
-
+#define SERVO_TIM    htim15           // Both servos are on timer 15
+#define SERVO_CH_R   TIM_CHANNEL_1
+#define SERVO_CH_L   TIM_CHANNEL_2
 /* USER CODE END Private defines */
 
 #ifdef __cplusplus

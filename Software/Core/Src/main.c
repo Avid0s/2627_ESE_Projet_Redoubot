@@ -21,6 +21,8 @@
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
+#include "servo.h"
+#include "gripper.h"
 #include "APDS9960.h"
 #include "tof_app.h"
 #include "mpu.h"
@@ -208,6 +210,9 @@ int main(void)
 	// Régler le volume à 20 (sur 30 max)
 	DFPlayer_SetVolume(20);
 	HAL_Delay(100);
+
+	test_moteur();			// Testing if the motors work correctly
+	gripper_open();			// Opens the motors
 
 	// Jouer le premier fichier (ex: 0001.mp3 à la racine ou dans /mp3)
 	DFPlayer_PlayTrack(1);
