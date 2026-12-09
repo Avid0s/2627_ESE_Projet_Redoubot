@@ -21,6 +21,7 @@
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
+#include "tof_app.h"
 #include "mpu.h"
 #include "MPU6050.h"
 #include <stdio.h>
@@ -151,6 +152,7 @@ int main(void)
 
   /* USER CODE BEGIN 2 */
 	HAL_Delay(100); // Wait for MPU6050 power-on stabilization
+	tof_app_init();
 
   
 	motor_init();
