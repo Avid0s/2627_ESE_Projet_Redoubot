@@ -21,9 +21,11 @@
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
+#include "mpu.h"
+#include "MPU6050.h"
+#include <stdio.h>
 #include "bq25896.h"
 #include "Fuel_Gauge.h"
-#include <stdio.h>
 #include "app.h"
 #include "dfplayer.h"
 /* USER CODE END Includes */
@@ -59,6 +61,19 @@ UART_HandleTypeDef huart2;
 UART_HandleTypeDef huart3;
 
 /* USER CODE BEGIN PV */
+// Test 1: Connection & I2C Bus
+HAL_StatusTypeDef i2c_status = HAL_ERROR;
+uint8_t who_am_i = 0;
+bool mpu_connected = false;
+
+// Test 2 & 3: Raw & Calibrated Sensor Data
+int16_t accel[3] = {0};
+int16_t gyro[3] = {0};
+
+// Test 4: Filtered Orientation
+float angles_rad[3] = {0.0f};
+float angles_deg[3] = {0.0f};
+uint32_t last_tick = 0;
 BQ25896_Status_t test_charger = {0};
 BQ27220_Data_t test_gauge = {0};
 HAL_StatusTypeDef status_bms = HAL_ERROR;
@@ -133,6 +148,25 @@ int main(void)
   MX_TIM15_Init();
   MX_USART1_UART_Init();
   /* USER CODE BEGIN 2 */
+	HAL_Delay(100); // Wait for MPU6050 power-on stabilization
+
+	// --- TEST 1: I2C Bus & WHO_AM_I Check ---
+	i2c_status = HAL_I2C_IsDeviceReady(&hi2c3, MPU6050_DEFAULT_ADDRESS, 3, 100);
+	who_am_i   = MPU6050_GetDeviceID(); // Expected: 0x34 (6-bit ID of 0x68)
+	mpu_connected = mpu_init();
+
+	if (!mpu_connected) {
+		// Hardware issue: check SDA/SCL wiring, 4.7k pull-ups, and AD0 tied to GND
+		Error_Handler();
+	}
+
+	// --- TEST 2: Gyroscope Offset Calibration ---
+	// Keep the board completely flat and stationary for ~200 ms during startup
+	mpu_calibrate();
+
+	last_tick = HAL_GetTick();
+
+	printf("pre \r\n");
   // 1. Init BMS BQ25896 : charge limitée à 512 mA pour petite LiPo
   status_bms = BQ25896_Init(&hi2c1, &test_charger, 512U);
 
@@ -187,6 +221,27 @@ int main(void)
     /* USER CODE END WHILE */
 
     /* USER CODE BEGIN 3 */
+    
+		uint32_t now = HAL_GetTick();
+		if (now - last_tick >= 10) {
+			float dt = (float)(now - last_tick) / 1000.0f;
+			last_tick = now;
+
+			// --- TEST 3: Read Calibrated Data ---
+			mpu_read_data(accel, gyro);
+
+			// --- TEST 4: Complementary Filter (Roll / Pitch / Yaw) ---
+			filter_data(accel, gyro, angles_rad, dt);
+
+			angles_deg[0] = angles_rad[0] * 57.2957795f; // Roll (X)
+			angles_deg[1] = angles_rad[1] * 57.2957795f; // Pitch (Y)
+			angles_deg[2] = angles_rad[2] * 57.2957795f; // Yaw (Z - gyro only)
+
+			// Optional UART output if printf is configured:
+			 printf("Acc:[%d,%d,%d] Gyro:[%d,%d,%d] R/P/Y:[%.1d, %.1d, %.1d]\r\n",
+			        accel[0], accel[1], accel[2], gyro[0], gyro[1], gyro[2],
+			        angles_deg[0], angles_deg[1], angles_deg[2]);
+		}
 		if (!DFPlayer_IsPlaying()) {
 		        HAL_Delay(1000);
 		        DFPlayer_PlayTrack(3);
