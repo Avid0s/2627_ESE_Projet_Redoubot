@@ -15,8 +15,9 @@ Project context and conventions for the **Redoubot** embedded firmware (`STM32G4
 
 ## Architecture & Directory Layout
 
-- `Core/`, `Drivers/`, `cmake/stm32cubemx/`, `IOC_Redoubot.ioc`: STM32CubeMX-generated HAL, startup, and peripheral initialization.
+- `Core/`, `Drivers/`, `cmake/stm32cubemx/`, `IOC_Redoubot.ioc`: STM32CubeMX-generated HAL, startup, and peripheral initialization (`Core/Inc/FreeRTOSConfig.h` and `Core/Src/stm32g4xx_hal_timebase_tim.c` configure `TIM6` as the HAL 1 ms timebase so `SysTick` is dedicated to FreeRTOS).
   - When editing CubeMX-generated files (such as `Core/Src/main.c` or `Core/Inc/main.h`), **always** place custom code inside `/* USER CODE BEGIN ... */` and `/* USER CODE END ... */` blocks so CubeMX regeneration preserves it.
+- `Middlewares/Third_Party/FreeRTOS/Source/`: Native FreeRTOS V10.3.1 kernel (`ARM_CM4F` port, `heap_4`, without CMSIS-RTOS wrappers).
 - `Lowlevel/`: Hardware-specific low-level drivers (`Servo/`, `driver/`, `encoder/`, `mpu6050/`, `APDS9960/`, `tof/`, `tof_scan/`, `bq25896/`, `fuel_gauge/`, `dfplayer/`).
 - `bsp/`: Board Support Package (`bsp/bsp.c`, `bsp/bsp.h`) abstracting hardware subsystems:
   - `bsp/motion/` — motors, encoders, servos, IMU (`bsp_motion.c/.h`)
@@ -51,5 +52,6 @@ Project context and conventions for the **Redoubot** embedded firmware (`STM32G4
 ## Coding Conventions
 
 - Keep layer boundaries clean: `app/` calls `bsp/`, `bsp/` calls `Lowlevel/` and STM32 HAL.
+- Use native FreeRTOS APIs (`FreeRTOS.h`, `task.h`, `semphr.h`, `vTaskDelayUntil`, `xSemaphoreTake`) — no CMSIS-RTOS wrappers. Shared `hi2c3` accesses are protected by `bsp_i2c3_lock()` / `bsp_i2c3_unlock()`.
 - Prefer non-blocking / DMA / interrupt-driven drivers where timing matters (e.g., `Neo_Show()` uses DMA and returns `HAL_BUSY` if a transfer is still in flight).
 - Keep `AGENTS.md` updated when adding new modules, BSP subsystems, or changing build/hardware configuration.

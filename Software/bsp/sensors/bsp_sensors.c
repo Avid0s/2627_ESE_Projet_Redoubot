@@ -1,10 +1,15 @@
 #include "bsp_sensors.h"
 #include "APDS9960.h"
+#include "bsp.h"
 #include "tof.h"
 #include "tof_scan.h"
 #include <stddef.h>
 
 extern I2C_HandleTypeDef hi2c3; /* Shared I2C3 bus (PC8 / PC9) */
+
+bool tof_bus_lock(void)        { return bsp_i2c3_lock(50u); }
+void tof_bus_unlock(void)      { bsp_i2c3_unlock(); }
+void tof_delay_ms(uint32_t ms) { bsp_delay_ms(ms); }
 
 #define BSP_TOF_LONG_RANGE   0
 #define BSP_TOF_BUDGET_US    20000u
@@ -16,7 +21,12 @@ static ScanPoint scan_buf[BSP_SCAN_MAX_PTS];
 
 bool bsp_sensors_init(void)
 {
-    apds_ready = APDS9960_Init(&hi2c3);
+    if (bsp_i2c3_lock(100u)) {
+        apds_ready = APDS9960_Init(&hi2c3);
+        bsp_i2c3_unlock();
+    } else {
+        apds_ready = false;
+    }
 
     tof_ready = (tofInit(&hi2c3, BSP_TOF_LONG_RANGE) != 0);
     if (tof_ready) {
@@ -50,11 +60,17 @@ bool bsp_sensors_apds_read(bsp_apds_data_t *out)
     uint8_t  prox = 0u;
     uint16_t clear = 0u, r = 0u, g = 0u, b = 0u;
 
+    if (!bsp_i2c3_lock(20u)) {
+        return false;
+    }
+
     bool ok = APDS9960_ReadProximity(&prox)
            && APDS9960_ReadAmbientLight(&clear)
            && APDS9960_ReadRedLight(&r)
            && APDS9960_ReadGreenLight(&g)
            && APDS9960_ReadBlueLight(&b);
+
+    bsp_i2c3_unlock();
 
     if (!ok) {
         return false;

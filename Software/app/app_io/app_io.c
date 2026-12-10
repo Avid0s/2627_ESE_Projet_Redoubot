@@ -1,6 +1,8 @@
 #include "app_io.h"
 #include "bsp.h"
 #include "bsp_io.h"
+#include "FreeRTOS.h"
+#include "task.h"
 #include <stdbool.h>
 
 #define APP_IO_DEFAULT_PERIOD_MS       1000u
@@ -56,26 +58,32 @@ void app_io_init(void)
 
 void app_io_set_led_mode(app_io_led_mode_t mode)
 {
+    taskENTER_CRITICAL();
     if (current_mode != mode) {
         current_mode  = mode;
         last_tick_ms  = bsp_get_tick();
         blink_on      = true;
         needs_refresh = true;
     }
+    taskEXIT_CRITICAL();
 }
 
 void app_io_set_led_color(uint8_t r, uint8_t g, uint8_t b)
 {
+    taskENTER_CRITICAL();
     color_r       = r;
     color_g       = g;
     color_b       = b;
     needs_refresh = true;
+    taskEXIT_CRITICAL();
 }
 
 void app_io_set_led_period(uint32_t period_ms)
 {
     if (period_ms > 0u) {
+        taskENTER_CRITICAL();
         blink_period = period_ms;
+        taskEXIT_CRITICAL();
     }
 }
 

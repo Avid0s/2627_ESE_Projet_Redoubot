@@ -68,6 +68,10 @@ static void app_test_apply_step(const test_step_t *step)
 
 static void app_test_print_telemetry(void)
 {
+    if (!bsp_log_lock(20u)) {
+        return;
+    }
+
     app_apds_data_t apds;
     app_sensors_get_apds(&apds);
     if (apds.valid) {
@@ -115,6 +119,8 @@ static void app_test_print_telemetry(void)
     printf("[GAUGE] OK=%d | V=%umV | I=%dmA | SOC=%u%% | Rem=%umAh\r\n\r\n",
            battery.is_present, battery.voltage_mv, battery.current_ma,
            battery.soc_percent, battery.remaining_cap_mah);
+
+    bsp_log_unlock();
 }
 
 void app_test_init(void)

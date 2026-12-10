@@ -67,6 +67,7 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     app/app_power/app_power.c
     app/app_sensors/app_sensors.c
     app/app_test/app_test.c
+    Core/Src/stm32g4xx_hal_timebase_tim.c
 )
 
 # Add include paths
@@ -93,6 +94,8 @@ target_include_directories(${CMAKE_PROJECT_NAME} PRIVATE
     app/app_power/
     app/app_sensors/
     app/app_test/
+    Middlewares/Third_Party/FreeRTOS/Source/include/
+    Middlewares/Third_Party/FreeRTOS/Source/portable/GCC/ARM_CM4F/
 )
 
 # Add project symbols (macros)
