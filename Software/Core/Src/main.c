@@ -23,6 +23,7 @@
 /* USER CODE BEGIN Includes */
 #include "app.h"
 #include <stdio.h>
+#include "hm10_test.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -133,18 +134,32 @@ int main(void)
   MX_TIM15_Init();
   MX_USART1_UART_Init();
   /* USER CODE BEGIN 2 */
-  app_init();
+	HAL_Delay(500);
+	if (HM10_RunDiagnostic(&huart2)) {
+		/* Success: HM-10 replied "OK" and renamed itself to "STM32_BLE".
+           Open a BLE app (like LightBlue or nRF Connect) on your phone,
+           connect to "STM32_BLE", and send a message to see it echoed back. */
+		HM10_EchoLoop(&huart2);
+	} else {
+		/* Failed: Check 9600 baud rate, TX/RX wiring, or make sure the HM-10
+           LED is blinking (not already paired/solid). */
+		while (1) {
+			/* Set a debugger breakpoint here to catch initialization failure */
+			HAL_Delay(500);
+		}
+	}
+	app_init();
   /* USER CODE END 2 */
 
   /* Infinite loop */
   /* USER CODE BEGIN WHILE */
-  while (1)
-  {
-    app_process();
+	while (1)
+	{
+		app_process();
     /* USER CODE END WHILE */
 
     /* USER CODE BEGIN 3 */
-  }
+	}
   /* USER CODE END 3 */
 }
 
@@ -654,7 +669,7 @@ static void MX_USART2_UART_Init(void)
 
   /* USER CODE END USART2_Init 1 */
   huart2.Instance = USART2;
-  huart2.Init.BaudRate = 115200;
+  huart2.Init.BaudRate = 9600;
   huart2.Init.WordLength = UART_WORDLENGTH_8B;
   huart2.Init.StopBits = UART_STOPBITS_1;
   huart2.Init.Parity = UART_PARITY_NONE;

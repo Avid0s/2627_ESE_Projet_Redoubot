@@ -67,6 +67,7 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     app/app_power/app_power.c
     app/app_sensors/app_sensors.c
     app/app_test/app_test.c
+    Core/Src/hm10_test.c
 )
 
 # Add include paths
@@ -93,6 +94,7 @@ target_include_directories(${CMAKE_PROJECT_NAME} PRIVATE
     app/app_power/
     app/app_sensors/
     app/app_test/
+    Core/Inc
 )
 
 # Add project symbols (macros)
