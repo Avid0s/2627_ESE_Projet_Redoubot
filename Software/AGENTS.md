@@ -17,13 +17,13 @@ Project context and conventions for the **Redoubot** embedded firmware (`STM32G4
 
 - `Core/`, `Drivers/`, `cmake/stm32cubemx/`, `IOC_Redoubot.ioc`: STM32CubeMX-generated HAL, startup, and peripheral initialization.
   - When editing CubeMX-generated files (such as `Core/Src/main.c` or `Core/Inc/main.h`), **always** place custom code inside `/* USER CODE BEGIN ... */` and `/* USER CODE END ... */` blocks so CubeMX regeneration preserves it.
-- `Lowlevel/`: Hardware-specific low-level drivers (e.g., `Lowlevel/neopixel/` for the 12-LED NeoPixel ring on `PA6` / `TIM3_CH1` with DMA).
+- `Lowlevel/`: Hardware-specific low-level drivers (`Servo/`, `driver/`, `encoder/`, `mpu6050/`, `APDS9960/`, `tof/`, `tof_scan/`, `bq25896/`, `fuel_gauge/`, `dfplayer/`).
 - `bsp/`: Board Support Package (`bsp/bsp.c`, `bsp/bsp.h`) abstracting hardware subsystems:
-  - `bsp/motion/` — motors, encoders, servos, IMU/motion
-  - `bsp/sensors/` — ToF and other sensors
-  - `bsp/power/` — battery/fuel gauge and power management
-  - `bsp/IO/` — LEDs, UARTs, BLE, DFPlayer, general I/O
-- `app/`: High-level robot application logic (`app/app.c`, `app/app.h`, `app/EventFlags/`).
+  - `bsp/motion/` — motors, encoders, servos, IMU (`bsp_motion.c/.h`)
+  - `bsp/sensors/` — ToF and APDS9960 sensors (`bsp_sensors.c/.h`)
+  - `bsp/power/` — BQ25896 charger/OTG and BQ27220 fuel gauge (`bsp_power.c/.h`)
+  - `bsp/IO/` — NeoPixel LEDs and DFPlayer audio (`bsp_io.c/.h`)
+- `app/`: High-level robot application logic (`app/app.c`, `app/app.h`, `app/app_io/`, `app/app_motion/`, `app/app_sensors/`, `app/app_power/`, `app/app_test/`).
 
 ## Hardware & Pinout Reference (`Core/Inc/main.h`)
 

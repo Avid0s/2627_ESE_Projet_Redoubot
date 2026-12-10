@@ -3,9 +3,24 @@
 #include "bsp_io.h"
 #include <stdbool.h>
 
-#define APP_IO_DEFAULT_PERIOD_MS    1000u
-#define APP_IO_RAINBOW_STEP_MS      20u
-#define APP_IO_RAINBOW_BRIGHTNESS   64u
+#define APP_IO_DEFAULT_PERIOD_MS       1000u
+#define APP_IO_RAINBOW_STEP_MS         20u
+#define APP_IO_RAINBOW_BRIGHTNESS      64u
+#define APP_IO_AUDIO_BOOT_WAIT_MS      500u
+#define APP_IO_AUDIO_RESET_WAIT_MS     1000u
+#define APP_IO_AUDIO_DEFAULT_VOLUME    20u
+
+typedef enum {
+    AUDIO_BOOT_WAIT = 0,
+    AUDIO_RESET_WAIT,
+    AUDIO_READY
+} audio_boot_state_t;
+
+typedef enum {
+    AUDIO_PENDING_NONE = 0,
+    AUDIO_PENDING_TRACK,
+    AUDIO_PENDING_FOLDER
+} audio_pending_cmd_t;
 
 static app_io_led_mode_t current_mode   = APP_IO_LED_MODE_OFF;
 static uint8_t           color_r        = 0u;
@@ -17,13 +32,26 @@ static bool              blink_on       = false;
 static uint16_t          rainbow_pos    = 0u;
 static bool              needs_refresh  = true;
 
+static audio_boot_state_t  audio_state          = AUDIO_BOOT_WAIT;
+static uint32_t            audio_tick_ms        = 0u;
+static uint8_t             audio_volume         = APP_IO_AUDIO_DEFAULT_VOLUME;
+static audio_pending_cmd_t audio_pending        = AUDIO_PENDING_NONE;
+static uint16_t            audio_pending_track  = 0u;
+static uint8_t             audio_pending_folder = 0u;
+
 void app_io_init(void)
 {
+    uint32_t now  = bsp_get_tick();
     current_mode  = APP_IO_LED_MODE_OFF;
-    last_tick_ms  = bsp_get_tick();
+    last_tick_ms  = now;
     blink_on      = false;
     rainbow_pos   = 0u;
     needs_refresh = true;
+
+    audio_state   = AUDIO_BOOT_WAIT;
+    audio_tick_ms = now;
+    audio_volume  = APP_IO_AUDIO_DEFAULT_VOLUME;
+    audio_pending = AUDIO_PENDING_NONE;
 }
 
 void app_io_set_led_mode(app_io_led_mode_t mode)
@@ -51,13 +79,11 @@ void app_io_set_led_period(uint32_t period_ms)
     }
 }
 
-void app_io_process(void)
+static void app_io_process_led(uint32_t now)
 {
     if (bsp_io_neo_is_busy()) {
         return;
     }
-
-    uint32_t now = bsp_get_tick();
 
     switch (current_mode) {
         case APP_IO_LED_MODE_OFF:
@@ -110,6 +136,90 @@ void app_io_process(void)
         default:
             break;
     }
+}
+
+static void app_io_process_audio(uint32_t now)
+{
+    switch (audio_state) {
+        case AUDIO_BOOT_WAIT:
+            if ((now - audio_tick_ms) >= APP_IO_AUDIO_BOOT_WAIT_MS) {
+                bsp_io_audio_reset();
+                audio_tick_ms = now;
+                audio_state   = AUDIO_RESET_WAIT;
+            }
+            break;
+
+        case AUDIO_RESET_WAIT:
+            if ((now - audio_tick_ms) >= APP_IO_AUDIO_RESET_WAIT_MS) {
+                audio_state = AUDIO_READY;
+                bsp_io_audio_set_volume(audio_volume);
+                if (audio_pending == AUDIO_PENDING_TRACK) {
+                    bsp_io_audio_play_track(audio_pending_track);
+                } else if (audio_pending == AUDIO_PENDING_FOLDER) {
+                    bsp_io_audio_play_folder(audio_pending_folder, (uint8_t)audio_pending_track);
+                }
+                audio_pending = AUDIO_PENDING_NONE;
+            }
+            break;
+
+        case AUDIO_READY:
+        default:
+            break;
+    }
+}
+
+void app_io_process(void)
+{
+    uint32_t now = bsp_get_tick();
+    app_io_process_led(now);
+    app_io_process_audio(now);
+}
+
+void app_io_audio_set_volume(uint8_t volume)
+{
+    audio_volume = (volume > 30u) ? 30u : volume;
+    if (audio_state == AUDIO_READY) {
+        bsp_io_audio_set_volume(audio_volume);
+    }
+}
+
+void app_io_audio_play_track(uint16_t track)
+{
+    if (audio_state == AUDIO_READY) {
+        bsp_io_audio_play_track(track);
+    } else {
+        audio_pending       = AUDIO_PENDING_TRACK;
+        audio_pending_track = track;
+    }
+}
+
+void app_io_audio_play_folder(uint8_t folder, uint8_t track)
+{
+    if (audio_state == AUDIO_READY) {
+        bsp_io_audio_play_folder(folder, track);
+    } else {
+        audio_pending        = AUDIO_PENDING_FOLDER;
+        audio_pending_folder = folder;
+        audio_pending_track  = track;
+    }
+}
+
+void app_io_audio_stop(void)
+{
+    audio_pending = AUDIO_PENDING_NONE;
+    if (audio_state == AUDIO_READY) {
+        bsp_io_audio_stop();
+    }
+}
+
+bool app_io_audio_is_playing(void)
+{
+    return bsp_io_audio_is_playing();
+}
+
+bool app_io_audio_is_ready(void)
+{
+    return (audio_state == AUDIO_READY);
 }
 
 /* pos 0..767 -> smooth RGB colour wheel, scaled by brightness (0..255) */

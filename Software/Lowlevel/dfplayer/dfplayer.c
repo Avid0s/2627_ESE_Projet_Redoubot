@@ -1,15 +1,19 @@
 #include "dfplayer.h"
 
-static UART_HandleTypeDef *df_uart;
+static UART_HandleTypeDef *df_uart = NULL;
 
 void DFPlayer_Init(UART_HandleTypeDef *huart) {
     df_uart = huart;
-    HAL_Delay(500); // Temps d'initialisation du module au démarrage
+}
+
+void DFPlayer_Reset(void) {
     DFPlayer_SendCommand(DF_CMD_RESET, 0x00, 0x00);
-    HAL_Delay(1000); // Attente de la lecture de la carte SD
 }
 
 void DFPlayer_SendCommand(uint8_t cmd, uint8_t param1, uint8_t param2) {
+    if (df_uart == NULL) {
+        return;
+    }
     uint8_t frame[10];
     uint16_t checksum = 0;
 
@@ -35,7 +39,7 @@ void DFPlayer_SendCommand(uint8_t cmd, uint8_t param1, uint8_t param2) {
 }
 
 void DFPlayer_SetVolume(uint8_t volume) {
-    if (volume > 100) volume = 100;
+    if (volume > 30) volume = 30;
     DFPlayer_SendCommand(DF_CMD_SET_VOL, 0x00, volume);
 }
 
