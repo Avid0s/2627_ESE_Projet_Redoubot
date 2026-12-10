@@ -45,11 +45,54 @@ target_link_directories(${CMAKE_PROJECT_NAME} PRIVATE
 # Add sources to executable
 target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     # Add user sources here
+    Lowlevel/Servo/servo.c
+    Lowlevel/APDS9960/APDS9960.c
+    Lowlevel/tof/tof.c
+    Lowlevel/tof_scan/tof_scan.c
+    Lowlevel/driver/driver.c
+    Lowlevel/encoder/encoder.c
+    Lowlevel/mpu6050/mpu.c
+    Lowlevel/mpu6050/MPU6050.c
+    Lowlevel/bq25896/bq25896.c
+    Lowlevel/fuel_gauge/Fuel_Gauge.c
+    Lowlevel/dfplayer/dfplayer.c
+    bsp/bsp.c
+    bsp/IO/bsp_io.c
+    bsp/motion/bsp_motion.c
+    bsp/power/bsp_power.c
+    bsp/sensors/bsp_sensors.c
+    app/app.c
+    app/app_io/app_io.c
+    app/app_motion/app_motion.c
+    app/app_power/app_power.c
+    app/app_sensors/app_sensors.c
+    app/app_test/app_test.c
 )
 
 # Add include paths
 target_include_directories(${CMAKE_PROJECT_NAME} PRIVATE
     # Add user defined include paths
+    Lowlevel/Servo/
+    Lowlevel/APDS9960/
+    Lowlevel/tof/
+    Lowlevel/tof_scan/
+    Lowlevel/driver/
+    Lowlevel/encoder/
+    Lowlevel/mpu6050/
+    Lowlevel/bq25896/
+    Lowlevel/fuel_gauge/
+    Lowlevel/dfplayer/
+    bsp/
+    bsp/IO/
+    bsp/motion/
+    bsp/power/
+    bsp/sensors/
+    app/
+    app/app_io/
+    app/app_motion/
+    app/app_power/
+    app/app_sensors/
+    app/app_test/
 )
 
 # Add project symbols (macros)
