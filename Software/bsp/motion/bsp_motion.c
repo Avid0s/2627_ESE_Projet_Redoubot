@@ -4,6 +4,8 @@
 #include "encoder.h"
 #include "mpu.h"
 #include "servo.h"
+#include "FreeRTOS.h"
+#include "task.h"
 
 #define BSP_MOTION_IMU_PERIOD_MS 10u
 #define BSP_RAD_TO_DEG           57.2957795f
@@ -41,8 +43,13 @@ bool bsp_motion_init(void)
 
 void bsp_motion_process(void)
 {
-    enc_last_delta[BSP_MOTOR_LEFT]  = encoder_update(ENCODER_L);
-    enc_last_delta[BSP_MOTOR_RIGHT] = encoder_update(ENCODER_R);
+    int32_t d_left  = encoder_update(ENCODER_L);
+    int32_t d_right = encoder_update(ENCODER_R);
+
+    taskENTER_CRITICAL();
+    enc_last_delta[BSP_MOTOR_LEFT]  = d_left;
+    enc_last_delta[BSP_MOTOR_RIGHT] = d_right;
+    taskEXIT_CRITICAL();
 
     if (!imu_ready) {
         return;
@@ -52,15 +59,25 @@ void bsp_motion_process(void)
     uint32_t elapsed_ms = now - imu_last_ms;
     if (elapsed_ms >= BSP_MOTION_IMU_PERIOD_MS) {
         float dt = (float)elapsed_ms / 1000.0f;
-        float angles_rad[3] = {0.0f, 0.0f, 0.0f};
+        int16_t accel_tmp[3] = {0, 0, 0};
+        int16_t gyro_tmp[3]  = {0, 0, 0};
+        float angles_rad[3]  = {0.0f, 0.0f, 0.0f};
 
-        imu_last_ms = now;
-        mpu_read_data(imu_accel, imu_gyro);
-        filter_data(imu_accel, imu_gyro, angles_rad, dt);
+        if (bsp_i2c3_lock(10u)) {
+            imu_last_ms = now;
+            mpu_read_data(accel_tmp, gyro_tmp);
+            bsp_i2c3_unlock();
 
-        imu_angles_deg[0] = angles_rad[0] * BSP_RAD_TO_DEG;
-        imu_angles_deg[1] = angles_rad[1] * BSP_RAD_TO_DEG;
-        imu_angles_deg[2] = angles_rad[2] * BSP_RAD_TO_DEG;
+            filter_data(accel_tmp, gyro_tmp, angles_rad, dt);
+
+            taskENTER_CRITICAL();
+            for (int i = 0; i < 3; i++) {
+                imu_accel[i]      = accel_tmp[i];
+                imu_gyro[i]       = gyro_tmp[i];
+                imu_angles_deg[i] = angles_rad[i] * BSP_RAD_TO_DEG;
+            }
+            taskEXIT_CRITICAL();
+        }
     }
 }
 
@@ -111,7 +128,10 @@ int32_t bsp_motion_encoder_get_total(bsp_motor_id_t motor)
     if (motor > BSP_MOTOR_RIGHT) {
         return 0;
     }
-    return encoder_get_total((encoder_id_t)motor);
+    taskENTER_CRITICAL();
+    int32_t total = encoder_get_total((encoder_id_t)motor);
+    taskEXIT_CRITICAL();
+    return total;
 }
 
 int32_t bsp_motion_encoder_get_delta(bsp_motor_id_t motor)
@@ -119,14 +139,19 @@ int32_t bsp_motion_encoder_get_delta(bsp_motor_id_t motor)
     if (motor > BSP_MOTOR_RIGHT) {
         return 0;
     }
-    return enc_last_delta[motor];
+    taskENTER_CRITICAL();
+    int32_t delta = enc_last_delta[motor];
+    taskEXIT_CRITICAL();
+    return delta;
 }
 
 void bsp_motion_encoder_reset(bsp_motor_id_t motor)
 {
     if (motor <= BSP_MOTOR_RIGHT) {
+        taskENTER_CRITICAL();
         encoder_reset((encoder_id_t)motor);
         enc_last_delta[motor] = 0;
+        taskEXIT_CRITICAL();
     }
 }
 
@@ -147,20 +172,24 @@ bool bsp_motion_imu_is_ready(void)
 
 void bsp_motion_imu_calibrate(void)
 {
-    if (imu_ready) {
+    if (imu_ready && bsp_i2c3_lock(500u)) {
         mpu_calibrate();
+        bsp_i2c3_unlock();
     }
 }
 
 void bsp_motion_imu_get_angles_deg(float *roll, float *pitch, float *yaw)
 {
+    taskENTER_CRITICAL();
     if (roll)  { *roll  = imu_angles_deg[0]; }
     if (pitch) { *pitch = imu_angles_deg[1]; }
     if (yaw)   { *yaw   = imu_angles_deg[2]; }
+    taskEXIT_CRITICAL();
 }
 
 void bsp_motion_imu_get_raw(int16_t accel[3], int16_t gyro[3])
 {
+    taskENTER_CRITICAL();
     if (accel) {
         accel[0] = imu_accel[0];
         accel[1] = imu_accel[1];
@@ -171,4 +200,5 @@ void bsp_motion_imu_get_raw(int16_t accel[3], int16_t gyro[3])
         gyro[1] = imu_gyro[1];
         gyro[2] = imu_gyro[2];
     }
+    taskEXIT_CRITICAL();
 }
