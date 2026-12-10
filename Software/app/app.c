@@ -496,26 +496,26 @@ void app_set_state(app_state_t state)
 
 app_state_t app_get_state(void)
 {
-	taskENTER_CRITICAL();
-	app_state_t st = current_state;
-	taskEXIT_CRITICAL();
-	return st;
+    taskENTER_CRITICAL();
+    app_state_t st = current_state;
+    taskEXIT_CRITICAL();
+    return st;
 }
 
 void vApplicationStackOverflowHook(TaskHandle_t xTask, char *pcTaskName)
 {
-	(void)xTask;
-	(void)pcTaskName;
-	taskDISABLE_INTERRUPTS();
-	for (;;) {
-	}
+    (void)xTask;
+    (void)pcTaskName;
+    taskDISABLE_INTERRUPTS();
+    for (;;) {
+    }
 }
 
 void vApplicationMallocFailedHook(void)
 {
-	taskDISABLE_INTERRUPTS();
-	for (;;) {
-	}
+    taskDISABLE_INTERRUPTS();
+    for (;;) {
+    }
 }
 
 app_substate_t app_get_substate(void)
