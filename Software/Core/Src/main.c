@@ -21,17 +21,8 @@
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
-#include "servo.h"
-#include "gripper.h"
-#include "APDS9960.h"
-#include "tof_app.h"
-#include "mpu.h"
-#include "MPU6050.h"
-#include <stdio.h>
-#include "bq25896.h"
-#include "Fuel_Gauge.h"
 #include "app.h"
-#include "dfplayer.h"
+#include <stdio.h>
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -65,23 +56,6 @@ UART_HandleTypeDef huart2;
 UART_HandleTypeDef huart3;
 
 /* USER CODE BEGIN PV */
-// Test 1: Connection & I2C Bus
-HAL_StatusTypeDef i2c_status = HAL_ERROR;
-uint8_t who_am_i = 0;
-bool mpu_connected = false;
-
-// Test 2 & 3: Raw & Calibrated Sensor Data
-int16_t accel[3] = {0};
-int16_t gyro[3] = {0};
-
-// Test 4: Filtered Orientation
-float angles_rad[3] = {0.0f};
-float angles_deg[3] = {0.0f};
-uint32_t last_tick = 0;
-BQ25896_Status_t test_charger = {0};
-BQ27220_Data_t test_gauge = {0};
-HAL_StatusTypeDef status_bms = HAL_ERROR;
-HAL_StatusTypeDef status_gauge = HAL_ERROR;
 /* USER CODE END PV */
 
 /* Private function prototypes -----------------------------------------------*/
@@ -119,31 +93,31 @@ int __io_getchar(void){
 /* USER CODE END 0 */
 
 /**
- * @brief  The application entry point.
- * @retval int
- */
+  * @brief  The application entry point.
+  * @retval int
+  */
 int main(void)
 {
 
-	/* USER CODE BEGIN 1 */
+  /* USER CODE BEGIN 1 */
 
-	/* USER CODE END 1 */
+  /* USER CODE END 1 */
 
-	/* MCU Configuration--------------------------------------------------------*/
+  /* MCU Configuration--------------------------------------------------------*/
 
-	/* Reset of all peripherals, Initializes the Flash interface and the Systick. */
-	HAL_Init();
+  /* Reset of all peripherals, Initializes the Flash interface and the Systick. */
+  HAL_Init();
 
-	/* USER CODE BEGIN Init */
+  /* USER CODE BEGIN Init */
 
-	/* USER CODE END Init */
+  /* USER CODE END Init */
 
-	/* Configure the system clock */
-	SystemClock_Config();
+  /* Configure the system clock */
+  SystemClock_Config();
 
-	/* USER CODE BEGIN SysInit */
+  /* USER CODE BEGIN SysInit */
 
-	/* USER CODE END SysInit */
+  /* USER CODE END SysInit */
 
   /* Initialize all configured peripherals */
   MX_GPIO_Init();
@@ -159,131 +133,25 @@ int main(void)
   MX_TIM15_Init();
   MX_USART1_UART_Init();
   /* USER CODE BEGIN 2 */
-	if (!APDS9960_Init(&hi2c3)) {   // use your I2C handle
-		printf("APDS9960 init FAILED\r\n");
-	} else {
-		printf("APDS9960 init OK\r\n");
-	}
-  	MX_USB_PCD_Init();
-
-  /* USER CODE BEGIN 2 */
-	HAL_Delay(100); // Wait for MPU6050 power-on stabilization
-	tof_app_init();
-
-  
-	motor_init();
-	motor_test();
-  
-	// --- TEST 1: I2C Bus & WHO_AM_I Check ---
-	i2c_status = HAL_I2C_IsDeviceReady(&hi2c3, MPU6050_DEFAULT_ADDRESS, 3, 100);
-	who_am_i   = MPU6050_GetDeviceID(); // Expected: 0x34 (6-bit ID of 0x68)
-	mpu_connected = mpu_init();
-
-	if (!mpu_connected) {
-		// Hardware issue: check SDA/SCL wiring, 4.7k pull-ups, and AD0 tied to GND
-		Error_Handler();
-	}
-
-	// --- TEST 2: Gyroscope Offset Calibration ---
-	// Keep the board completely flat and stationary for ~200 ms during startup
-	mpu_calibrate();
-
-	last_tick = HAL_GetTick();
-
-	printf("pre \r\n");
-  // 1. Init BMS BQ25896 : charge limitée à 512 mA pour petite LiPo
-  status_bms = BQ25896_Init(&hi2c1, &test_charger, 512U);
-
-  // Activer le mode OTG (Boost 5V) : broche matérielle GPIO_OTG_EN (PD2) + bit OTG_CONFIG (REG03[5])
-  HAL_GPIO_WritePin(GPIO_OTG_EN_GPIO_Port, GPIO_OTG_EN_Pin, GPIO_PIN_SET);
-  if (test_charger.is_present)
-  {
-    status_bms = BQ25896_SetOtgEnable(&hi2c1, true);
-  }
-
-  // 2. Init Jauge BQ27220 : remplace 1000 par la capacité réelle de ta LiPo (en mAh)
-  status_gauge = BQ27220_Init(&hi2c3, &test_gauge, 1000U);
-	app_init();
-	DFPlayer_Init(&huart3);
-	HAL_Delay(100);
-
-	// Régler le volume à 20 (sur 30 max)
-	DFPlayer_SetVolume(20);
-	HAL_Delay(100);
-
-	test_moteur();			// Testing if the motors work correctly
-	gripper_open();			// Opens the motors
-
-	// Jouer le premier fichier (ex: 0001.mp3 à la racine ou dans /mp3)
-	DFPlayer_PlayTrack(1);
+  app_init();
   /* USER CODE END 2 */
 
   /* Infinite loop */
   /* USER CODE BEGIN WHILE */
   while (1)
   {
-    
-		APDS9960_Test();
-		HAL_Delay(200);
-    // Mise à jour des mesures toutes les secondes
-    if (test_charger.is_present)
-    {
-      status_bms = BQ25896_Update(&hi2c1, &test_charger);
-    }
-
-    if (test_gauge.is_present)
-    {
-      status_gauge = BQ27220_Update(&hi2c3, &test_gauge);
-    }
-
-//    // Optionnel : si tu as redirigé printf vers l'UART (ST-Link VCP ou HM-10)
-//    printf("[BMS] OK=%d | OTG=%d | VBUS=%umV | VBAT=%umV | State=%d | Fault=0x%02X\r\n",
-//           test_charger.is_present, test_charger.otg_active, test_charger.vbus_mv,
-//           test_charger.vbat_mv, test_charger.charge_state, test_charger.fault_reg);
-//
-//    printf("[GAUGE] OK=%d | V=%umV | I=%dmA | SOC=%u%% | Rem=%umAh\r\n\r\n",
-//           test_gauge.is_present, test_gauge.voltage_mv, test_gauge.current_ma,
-//           test_gauge.soc_percent, test_gauge.remaining_cap_mah);
-
-    HAL_Delay(1000);
-    
     app_process();
     /* USER CODE END WHILE */
 
     /* USER CODE BEGIN 3 */
-    
-		uint32_t now = HAL_GetTick();
-		if (now - last_tick >= 10) {
-			float dt = (float)(now - last_tick) / 1000.0f;
-			last_tick = now;
-
-			// --- TEST 3: Read Calibrated Data ---
-			mpu_read_data(accel, gyro);
-
-			// --- TEST 4: Complementary Filter (Roll / Pitch / Yaw) ---
-			filter_data(accel, gyro, angles_rad, dt);
-
-			angles_deg[0] = angles_rad[0] * 57.2957795f; // Roll (X)
-			angles_deg[1] = angles_rad[1] * 57.2957795f; // Pitch (Y)
-			angles_deg[2] = angles_rad[2] * 57.2957795f; // Yaw (Z - gyro only)
-
-			// Optional UART output if printf is configured:
-			 printf("Acc:[%d,%d,%d] Gyro:[%d,%d,%d] R/P/Y:[%.1d, %.1d, %.1d]\r\n",
-			        accel[0], accel[1], accel[2], gyro[0], gyro[1], gyro[2],
-			        angles_deg[0], angles_deg[1], angles_deg[2]);
-		}
-		if (!DFPlayer_IsPlaying()) {
-		        HAL_Delay(1000);
-		        DFPlayer_PlayTrack(3);
-		}
   }
   /* USER CODE END 3 */
 }
 
 /**
- * @brief System Clock Configuration
- * @retval None
- */
+  * @brief System Clock Configuration
+  * @retval None
+  */
 void SystemClock_Config(void)
 {
   RCC_OscInitTypeDef RCC_OscInitStruct = {0};
@@ -326,10 +194,10 @@ void SystemClock_Config(void)
 }
 
 /**
- * @brief I2C1 Initialization Function
- * @param None
- * @retval None
- */
+  * @brief I2C1 Initialization Function
+  * @param None
+  * @retval None
+  */
 static void MX_I2C1_Init(void)
 {
 
@@ -374,10 +242,10 @@ static void MX_I2C1_Init(void)
 }
 
 /**
- * @brief I2C3 Initialization Function
- * @param None
- * @retval None
- */
+  * @brief I2C3 Initialization Function
+  * @param None
+  * @retval None
+  */
 static void MX_I2C3_Init(void)
 {
 
@@ -422,10 +290,10 @@ static void MX_I2C3_Init(void)
 }
 
 /**
- * @brief TIM1 Initialization Function
- * @param None
- * @retval None
- */
+  * @brief TIM1 Initialization Function
+  * @param None
+  * @retval None
+  */
 static void MX_TIM1_Init(void)
 {
 
@@ -506,10 +374,10 @@ static void MX_TIM1_Init(void)
 }
 
 /**
- * @brief TIM2 Initialization Function
- * @param None
- * @retval None
- */
+  * @brief TIM2 Initialization Function
+  * @param None
+  * @retval None
+  */
 static void MX_TIM2_Init(void)
 {
 
@@ -555,10 +423,10 @@ static void MX_TIM2_Init(void)
 }
 
 /**
- * @brief TIM3 Initialization Function
- * @param None
- * @retval None
- */
+  * @brief TIM3 Initialization Function
+  * @param None
+  * @retval None
+  */
 static void MX_TIM3_Init(void)
 {
 
@@ -604,10 +472,10 @@ static void MX_TIM3_Init(void)
 }
 
 /**
- * @brief TIM4 Initialization Function
- * @param None
- * @retval None
- */
+  * @brief TIM4 Initialization Function
+  * @param None
+  * @retval None
+  */
 static void MX_TIM4_Init(void)
 {
 
@@ -771,106 +639,58 @@ static void MX_USART1_UART_Init(void)
 }
 
 /**
-  * @brief USART1 Initialization Function
+  * @brief USART2 Initialization Function
   * @param None
   * @retval None
   */
-static void MX_USART1_UART_Init(void)
-{
-
-  /* USER CODE BEGIN USART1_Init 0 */
-
-  /* USER CODE END USART1_Init 0 */
-
-  /* USER CODE BEGIN USART1_Init 1 */
-
-  /* USER CODE END USART1_Init 1 */
-  huart1.Instance = USART1;
-  huart1.Init.BaudRate = 115200;
-  huart1.Init.WordLength = UART_WORDLENGTH_8B;
-  huart1.Init.StopBits = UART_STOPBITS_1;
-  huart1.Init.Parity = UART_PARITY_NONE;
-  huart1.Init.Mode = UART_MODE_TX_RX;
-  huart1.Init.HwFlowCtl = UART_HWCONTROL_NONE;
-  huart1.Init.OverSampling = UART_OVERSAMPLING_16;
-  huart1.Init.OneBitSampling = UART_ONE_BIT_SAMPLE_DISABLE;
-  huart1.Init.ClockPrescaler = UART_PRESCALER_DIV1;
-  huart1.AdvancedInit.AdvFeatureInit = UART_ADVFEATURE_NO_INIT;
-  if (HAL_UART_Init(&huart1) != HAL_OK)
-  {
-    Error_Handler();
-  }
-  if (HAL_UARTEx_SetTxFifoThreshold(&huart1, UART_TXFIFO_THRESHOLD_1_8) != HAL_OK)
-  {
-    Error_Handler();
-  }
-  if (HAL_UARTEx_SetRxFifoThreshold(&huart1, UART_RXFIFO_THRESHOLD_1_8) != HAL_OK)
-  {
-    Error_Handler();
-  }
-  if (HAL_UARTEx_DisableFifoMode(&huart1) != HAL_OK)
-  {
-    Error_Handler();
-  }
-  /* USER CODE BEGIN USART1_Init 2 */
-
-  /* USER CODE END USART1_Init 2 */
-
-}
-
-/**
- * @brief USART2 Initialization Function
- * @param None
- * @retval None
- */
 static void MX_USART2_UART_Init(void)
 {
 
-	/* USER CODE BEGIN USART2_Init 0 */
+  /* USER CODE BEGIN USART2_Init 0 */
 
-	/* USER CODE END USART2_Init 0 */
+  /* USER CODE END USART2_Init 0 */
 
-	/* USER CODE BEGIN USART2_Init 1 */
+  /* USER CODE BEGIN USART2_Init 1 */
 
-	/* USER CODE END USART2_Init 1 */
-	huart2.Instance = USART2;
-	huart2.Init.BaudRate = 115200;
-	huart2.Init.WordLength = UART_WORDLENGTH_8B;
-	huart2.Init.StopBits = UART_STOPBITS_1;
-	huart2.Init.Parity = UART_PARITY_NONE;
-	huart2.Init.Mode = UART_MODE_TX_RX;
-	huart2.Init.HwFlowCtl = UART_HWCONTROL_NONE;
-	huart2.Init.OverSampling = UART_OVERSAMPLING_16;
-	huart2.Init.OneBitSampling = UART_ONE_BIT_SAMPLE_DISABLE;
-	huart2.Init.ClockPrescaler = UART_PRESCALER_DIV1;
-	huart2.AdvancedInit.AdvFeatureInit = UART_ADVFEATURE_NO_INIT;
-	if (HAL_UART_Init(&huart2) != HAL_OK)
-	{
-		Error_Handler();
-	}
-	if (HAL_UARTEx_SetTxFifoThreshold(&huart2, UART_TXFIFO_THRESHOLD_1_8) != HAL_OK)
-	{
-		Error_Handler();
-	}
-	if (HAL_UARTEx_SetRxFifoThreshold(&huart2, UART_RXFIFO_THRESHOLD_1_8) != HAL_OK)
-	{
-		Error_Handler();
-	}
-	if (HAL_UARTEx_DisableFifoMode(&huart2) != HAL_OK)
-	{
-		Error_Handler();
-	}
-	/* USER CODE BEGIN USART2_Init 2 */
+  /* USER CODE END USART2_Init 1 */
+  huart2.Instance = USART2;
+  huart2.Init.BaudRate = 115200;
+  huart2.Init.WordLength = UART_WORDLENGTH_8B;
+  huart2.Init.StopBits = UART_STOPBITS_1;
+  huart2.Init.Parity = UART_PARITY_NONE;
+  huart2.Init.Mode = UART_MODE_TX_RX;
+  huart2.Init.HwFlowCtl = UART_HWCONTROL_NONE;
+  huart2.Init.OverSampling = UART_OVERSAMPLING_16;
+  huart2.Init.OneBitSampling = UART_ONE_BIT_SAMPLE_DISABLE;
+  huart2.Init.ClockPrescaler = UART_PRESCALER_DIV1;
+  huart2.AdvancedInit.AdvFeatureInit = UART_ADVFEATURE_NO_INIT;
+  if (HAL_UART_Init(&huart2) != HAL_OK)
+  {
+    Error_Handler();
+  }
+  if (HAL_UARTEx_SetTxFifoThreshold(&huart2, UART_TXFIFO_THRESHOLD_1_8) != HAL_OK)
+  {
+    Error_Handler();
+  }
+  if (HAL_UARTEx_SetRxFifoThreshold(&huart2, UART_RXFIFO_THRESHOLD_1_8) != HAL_OK)
+  {
+    Error_Handler();
+  }
+  if (HAL_UARTEx_DisableFifoMode(&huart2) != HAL_OK)
+  {
+    Error_Handler();
+  }
+  /* USER CODE BEGIN USART2_Init 2 */
 
-	/* USER CODE END USART2_Init 2 */
+  /* USER CODE END USART2_Init 2 */
 
 }
 
 /**
- * @brief USART3 Initialization Function
- * @param None
- * @retval None
- */
+  * @brief USART3 Initialization Function
+  * @param None
+  * @retval None
+  */
 static void MX_USART3_UART_Init(void)
 {
 
@@ -932,16 +752,16 @@ static void MX_DMA_Init(void)
 }
 
 /**
- * @brief GPIO Initialization Function
- * @param None
- * @retval None
- */
+  * @brief GPIO Initialization Function
+  * @param None
+  * @retval None
+  */
 static void MX_GPIO_Init(void)
 {
-	GPIO_InitTypeDef GPIO_InitStruct = {0};
-	/* USER CODE BEGIN MX_GPIO_Init_1 */
+  GPIO_InitTypeDef GPIO_InitStruct = {0};
+  /* USER CODE BEGIN MX_GPIO_Init_1 */
 
-	/* USER CODE END MX_GPIO_Init_1 */
+  /* USER CODE END MX_GPIO_Init_1 */
 
   /* GPIO Ports Clock Enable */
   __HAL_RCC_GPIOC_CLK_ENABLE();
@@ -953,20 +773,17 @@ static void MX_GPIO_Init(void)
   /*Configure GPIO pin Output Level */
   HAL_GPIO_WritePin(GPIOB, BRK_HM10_Pin|GPIO_NSLEEP_Pin|XSHUT_TOF_Pin, GPIO_PIN_RESET);
 
-	/*Configure GPIO pin Output Level */
-	HAL_GPIO_WritePin(INT_ADA_GPIO_Port, INT_ADA_Pin, GPIO_PIN_RESET);
+  /*Configure GPIO pin Output Level */
+  HAL_GPIO_WritePin(INT_ADA_GPIO_Port, INT_ADA_Pin, GPIO_PIN_RESET);
 
   /*Configure GPIO pin Output Level */
   HAL_GPIO_WritePin(GPIO_OTG_EN_GPIO_Port, GPIO_OTG_EN_Pin, GPIO_PIN_RESET);
 
-  /*Configure GPIO pin Output Level */
-  HAL_GPIO_WritePin(GPIO_OTG_EN_GPIO_Port, GPIO_OTG_EN_Pin, GPIO_PIN_RESET);
-
-  /*Configure GPIO pins : STATE_HM10_Pin GPIO_TOF_Pin */
-  GPIO_InitStruct.Pin = STATE_HM10_Pin|GPIO_TOF_Pin;
+  /*Configure GPIO pin : STATE_HM10_Pin */
+  GPIO_InitStruct.Pin = STATE_HM10_Pin;
   GPIO_InitStruct.Mode = GPIO_MODE_INPUT;
   GPIO_InitStruct.Pull = GPIO_NOPULL;
-  HAL_GPIO_Init(GPIOC, &GPIO_InitStruct);
+  HAL_GPIO_Init(STATE_HM10_GPIO_Port, &GPIO_InitStruct);
 
   /*Configure GPIO pins : GPIO_BUSY_Pin GPIO_PWR_INT_Pin GPOUT_FG_Pin */
   GPIO_InitStruct.Pin = GPIO_BUSY_Pin|GPIO_PWR_INT_Pin|GPOUT_FG_Pin;
@@ -974,8 +791,8 @@ static void MX_GPIO_Init(void)
   GPIO_InitStruct.Pull = GPIO_NOPULL;
   HAL_GPIO_Init(GPIOB, &GPIO_InitStruct);
 
-  /*Configure GPIO pins : BRK_HM10_Pin GPIO_NSLEEP_Pin XSHUT_TOF_Pin */
-  GPIO_InitStruct.Pin = BRK_HM10_Pin|GPIO_NSLEEP_Pin|XSHUT_TOF_Pin;
+  /*Configure GPIO pins : BRK_HM10_Pin GPIO_NSLEEP_Pin */
+  GPIO_InitStruct.Pin = BRK_HM10_Pin|GPIO_NSLEEP_Pin;
   GPIO_InitStruct.Mode = GPIO_MODE_OUTPUT_PP;
   GPIO_InitStruct.Pull = GPIO_NOPULL;
   GPIO_InitStruct.Speed = GPIO_SPEED_FREQ_LOW;
@@ -988,12 +805,25 @@ static void MX_GPIO_Init(void)
   GPIO_InitStruct.Speed = GPIO_SPEED_FREQ_LOW;
   HAL_GPIO_Init(INT_ADA_GPIO_Port, &GPIO_InitStruct);
 
+  /*Configure GPIO pin : GPIO_TOF_Pin */
+  GPIO_InitStruct.Pin = GPIO_TOF_Pin;
+  GPIO_InitStruct.Mode = GPIO_MODE_INPUT;
+  GPIO_InitStruct.Pull = GPIO_PULLUP;
+  HAL_GPIO_Init(GPIO_TOF_GPIO_Port, &GPIO_InitStruct);
+
   /*Configure GPIO pin : GPIO_OTG_EN_Pin */
   GPIO_InitStruct.Pin = GPIO_OTG_EN_Pin;
   GPIO_InitStruct.Mode = GPIO_MODE_OUTPUT_PP;
   GPIO_InitStruct.Pull = GPIO_NOPULL;
   GPIO_InitStruct.Speed = GPIO_SPEED_FREQ_LOW;
   HAL_GPIO_Init(GPIO_OTG_EN_GPIO_Port, &GPIO_InitStruct);
+
+  /*Configure GPIO pin : XSHUT_TOF_Pin */
+  GPIO_InitStruct.Pin = XSHUT_TOF_Pin;
+  GPIO_InitStruct.Mode = GPIO_MODE_OUTPUT_OD;
+  GPIO_InitStruct.Pull = GPIO_NOPULL;
+  GPIO_InitStruct.Speed = GPIO_SPEED_FREQ_LOW;
+  HAL_GPIO_Init(XSHUT_TOF_GPIO_Port, &GPIO_InitStruct);
 
   /* USER CODE BEGIN MX_GPIO_Init_2 */
 
@@ -1005,9 +835,9 @@ static void MX_GPIO_Init(void)
 /* USER CODE END 4 */
 
 /**
- * @brief  This function is executed in case of error occurrence.
- * @retval None
- */
+  * @brief  This function is executed in case of error occurrence.
+  * @retval None
+  */
 void Error_Handler(void)
 {
   /* USER CODE BEGIN Error_Handler_Debug */
@@ -1020,17 +850,17 @@ void Error_Handler(void)
 }
 #ifdef USE_FULL_ASSERT
 /**
- * @brief  Reports the name of the source file and the source line number
- *         where the assert_param error has occurred.
- * @param  file: pointer to the source file name
- * @param  line: assert_param error line source number
- * @retval None
- */
+  * @brief  Reports the name of the source file and the source line number
+  *         where the assert_param error has occurred.
+  * @param  file: pointer to the source file name
+  * @param  line: assert_param error line source number
+  * @retval None
+  */
 void assert_failed(uint8_t *file, uint32_t line)
 {
   /* USER CODE BEGIN 6 */
 	/* User can add his own implementation to report the file name and line number,
      ex: printf("Wrong parameters value: file %s on line %d\r\n", file, line) */
-	/* USER CODE END 6 */
+  /* USER CODE END 6 */
 }
 #endif /* USE_FULL_ASSERT */

@@ -33,17 +33,7 @@ int16_t servo_get_position(void){
 	return servo_position;
 }
 
-// Startup test, blocking: min -> max -> min
-void test_moteur(void){
+void servo_init(void){
 	HAL_TIM_PWM_Start(&SERVO_TIM, SERVO_CH_R);
 	HAL_TIM_PWM_Start(&SERVO_TIM, SERVO_CH_L);
-
-	servo_set_position(SERVO_ANGLE_MIN);
-	HAL_Delay(1000);                 // time to reach the minimum from any position
-
-	servo_set_position(SERVO_ANGLE_MAX);
-	HAL_Delay(1000);
-
-	servo_set_position(SERVO_ANGLE_MIN);
-	HAL_Delay(1000);
 }

@@ -18,6 +18,7 @@
 #define DF_CMD_PAUSE         0x0E
 
 void DFPlayer_Init(UART_HandleTypeDef *huart);
+void DFPlayer_Reset(void);
 void DFPlayer_SendCommand(uint8_t cmd, uint8_t param1, uint8_t param2);
 void DFPlayer_SetVolume(uint8_t volume);
 void DFPlayer_PlayTrack(uint16_t trackNumber);

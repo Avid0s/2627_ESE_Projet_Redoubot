@@ -24,7 +24,7 @@
 #define SERVO_ANGLE_MIN 0
 #define SERVO_ANGLE_MAX 180
 
-void test_moteur(void);                    // startup test: min -> max -> min
+void servo_init(void);                     // starts PWM channels on SERVO_TIM
 void servo_set_position(int16_t angle);    // clamped, left servo is mirrored
 void servo_move(int16_t delta);            // relative move, clamped
 int16_t servo_get_position(void);

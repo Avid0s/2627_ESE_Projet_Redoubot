@@ -8,7 +8,6 @@
  */
 
 #include "APDS9960.h"
-#include <stdio.h>
 
 // Store the I2C handle globally for this file
 static I2C_HandleTypeDef *apds_i2c;
@@ -159,25 +158,4 @@ bool APDS9960_ReadBlueLight(uint16_t *val) {
 	if (!wireReadDataBlock(APDS9960_BDATAL, buf, 2)) return false;
 	*val = buf[0] | (buf[1] << 8);
 	return true;
-}
-
-// ====================================================================
-// TEST
-// ====================================================================
-
-void APDS9960_Test(void) {
-	uint8_t  prox = 0;
-	uint16_t clear = 0, r = 0, g = 0, b = 0;
-
-	bool ok = APDS9960_ReadProximity(&prox)
-        				   && APDS9960_ReadAmbientLight(&clear)
-						   && APDS9960_ReadRedLight(&r)
-						   && APDS9960_ReadGreenLight(&g)
-						   && APDS9960_ReadBlueLight(&b);
-
-	if (!ok) {
-		printf("APDS9960: I2C read error\r\n");
-		return;
-	}
-	printf("Prox:%3u  Clear:%5u  R:%5u  G:%5u  B:%5u\r\n", prox, clear, r, g, b);
 }
