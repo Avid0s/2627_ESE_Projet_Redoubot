@@ -9,7 +9,10 @@
 #define TOF_I2C_ADDR   (0x29 << 1)   // HAL wants the 8-bit (shifted) address
 #define TOF_I2C_TMO_MS 20
 // The original code busy-waits in 5 ms steps with usleep(); HAL_Delay is 1 ms
-#define usleep(us)     HAL_Delay(((us) + 999) / 1000)
+__weak bool tof_bus_lock(void)        { return true; }
+__weak void tof_bus_unlock(void)      { }
+__weak void tof_delay_ms(uint32_t ms) { HAL_Delay(ms); }
+#define usleep(us) tof_delay_ms(((us) + 999) / 1000)
 
 static I2C_HandleTypeDef *g_hi2c = NULL;
 static volatile int g_i2c_err = 0;     // set on any failed HAL transfer
@@ -87,42 +90,54 @@ typedef struct tagSequenceStepTimeouts
 static unsigned char readReg(unsigned char ucAddr)
 {
 	uint8_t v = 0;
+	if (!tof_bus_lock()) { g_i2c_err = 1; return 0; }
 	if (HAL_I2C_Mem_Read(g_hi2c, TOF_I2C_ADDR, ucAddr, I2C_MEMADD_SIZE_8BIT, &v, 1, TOF_I2C_TMO_MS) != HAL_OK)
 		g_i2c_err = 1;
+	tof_bus_unlock();
 	return v;
 } /* readReg() */
 
 static unsigned short readReg16(unsigned char ucAddr)
 {
 	uint8_t b[2] = {0, 0};
+	if (!tof_bus_lock()) { g_i2c_err = 1; return 0; }
 	if (HAL_I2C_Mem_Read(g_hi2c, TOF_I2C_ADDR, ucAddr, I2C_MEMADD_SIZE_8BIT, b, 2, TOF_I2C_TMO_MS) != HAL_OK)
 		g_i2c_err = 1;
+	tof_bus_unlock();
 	return (unsigned short)((b[0] << 8) | b[1]);
 } /* readReg16() */
 
 static void readMulti(unsigned char ucAddr, unsigned char *pBuf, int iCount)
 {
+	if (!tof_bus_lock()) { g_i2c_err = 1; return; }
 	if (HAL_I2C_Mem_Read(g_hi2c, TOF_I2C_ADDR, ucAddr, I2C_MEMADD_SIZE_8BIT, pBuf, iCount, TOF_I2C_TMO_MS) != HAL_OK)
 		g_i2c_err = 1;
+	tof_bus_unlock();
 } /* readMulti() */
 
 static void writeReg(unsigned char ucAddr, unsigned char ucValue)
 {
+	if (!tof_bus_lock()) { g_i2c_err = 1; return; }
 	if (HAL_I2C_Mem_Write(g_hi2c, TOF_I2C_ADDR, ucAddr, I2C_MEMADD_SIZE_8BIT, &ucValue, 1, TOF_I2C_TMO_MS) != HAL_OK)
 		g_i2c_err = 1;
+	tof_bus_unlock();
 } /* writeReg() */
 
 static void writeReg16(unsigned char ucAddr, unsigned short usValue)
 {
 	uint8_t b[2] = { (uint8_t)(usValue >> 8), (uint8_t)usValue };   // MSB first
+	if (!tof_bus_lock()) { g_i2c_err = 1; return; }
 	if (HAL_I2C_Mem_Write(g_hi2c, TOF_I2C_ADDR, ucAddr, I2C_MEMADD_SIZE_8BIT, b, 2, TOF_I2C_TMO_MS) != HAL_OK)
 		g_i2c_err = 1;
+	tof_bus_unlock();
 } /* writeReg16() */
 
 static void writeMulti(unsigned char ucAddr, unsigned char *pBuf, int iCount)
 {
+	if (!tof_bus_lock()) { g_i2c_err = 1; return; }
 	if (HAL_I2C_Mem_Write(g_hi2c, TOF_I2C_ADDR, ucAddr, I2C_MEMADD_SIZE_8BIT, pBuf, iCount, TOF_I2C_TMO_MS) != HAL_OK)
 		g_i2c_err = 1;
+	tof_bus_unlock();
 } /* writeMulti() */
 
 // Write a list of register/value pairs (first byte = number of pairs)
@@ -149,11 +164,15 @@ int tofInit(I2C_HandleTypeDef *hi2c, int bLongRange)
 	g_i2c_err = 0;
 #ifdef XSHUT_TOF_Pin
 	HAL_GPIO_WritePin(XSHUT_TOF_GPIO_Port, XSHUT_TOF_Pin, GPIO_PIN_RESET);
-	HAL_Delay(5);
+	tof_delay_ms(5);
 	HAL_GPIO_WritePin(XSHUT_TOF_GPIO_Port, XSHUT_TOF_Pin, GPIO_PIN_SET);  // released if open-drain
-	HAL_Delay(5);                                                         // boot time
+	tof_delay_ms(5);                                                      // boot time
 #endif
-	if (HAL_I2C_IsDeviceReady(g_hi2c, TOF_I2C_ADDR, 3, 50) != HAL_OK)
+	if (!tof_bus_lock())
+		return 0;
+	HAL_StatusTypeDef ready = HAL_I2C_IsDeviceReady(g_hi2c, TOF_I2C_ADDR, 3, 50);
+	tof_bus_unlock();
+	if (ready != HAL_OK)
 		return 0;
 	if (!initSensor(bLongRange))
 		return 0;

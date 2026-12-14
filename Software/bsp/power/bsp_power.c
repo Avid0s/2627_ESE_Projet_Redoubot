@@ -3,6 +3,8 @@
 #include "bq25896.h"
 #include "bsp.h"
 #include "main.h"
+#include "FreeRTOS.h"
+#include "task.h"
 #include <stddef.h>
 
 extern I2C_HandleTypeDef hi2c1; /* BQ25896 BMS charger */
@@ -27,7 +29,11 @@ bool bsp_power_init(void)
         (void)BQ25896_Update(&hi2c1, &raw_charger);
     }
 
-    HAL_StatusTypeDef fg_st = BQ27220_Init(&hi2c3, &raw_gauge, BSP_POWER_DESIGN_CAP_MAH);
+    HAL_StatusTypeDef fg_st = HAL_ERROR;
+    if (bsp_i2c3_lock(100u)) {
+        fg_st = BQ27220_Init(&hi2c3, &raw_gauge, BSP_POWER_DESIGN_CAP_MAH);
+        bsp_i2c3_unlock();
+    }
     last_poll_ms = bsp_get_tick();
 
     /* On external 5V USB power without a battery, the fuel gauge may not respond */
@@ -44,10 +50,22 @@ void bsp_power_process(void)
     last_poll_ms = now;
 
     if (raw_charger.is_present) {
-        (void)BQ25896_Update(&hi2c1, &raw_charger);
+        BQ25896_Status_t tmp_charger = raw_charger;
+        if (BQ25896_Update(&hi2c1, &tmp_charger) == HAL_OK) {
+            taskENTER_CRITICAL();
+            raw_charger = tmp_charger;
+            taskEXIT_CRITICAL();
+        }
     }
-    if (raw_gauge.is_present) {
-        (void)BQ27220_Update(&hi2c3, &raw_gauge);
+    if (raw_gauge.is_present && bsp_i2c3_lock(20u)) {
+        BQ27220_Data_t tmp_gauge = raw_gauge;
+        HAL_StatusTypeDef st = BQ27220_Update(&hi2c3, &tmp_gauge);
+        bsp_i2c3_unlock();
+        if (st == HAL_OK) {
+            taskENTER_CRITICAL();
+            raw_gauge = tmp_gauge;
+            taskEXIT_CRITICAL();
+        }
     }
 }
 
@@ -74,13 +92,17 @@ void bsp_power_get_charger(bsp_charger_status_t *out)
     if (out == NULL) {
         return;
     }
-    out->is_present     = raw_charger.is_present;
-    out->vbus_connected = raw_charger.vbus_connected;
-    out->otg_active     = raw_charger.otg_active;
-    out->charge_state   = (bsp_charge_state_t)raw_charger.charge_state;
-    out->fault_reg      = raw_charger.fault_reg;
-    out->vbat_mv        = raw_charger.vbat_mv;
-    out->vbus_mv        = raw_charger.vbus_mv;
+    taskENTER_CRITICAL();
+    BQ25896_Status_t snap = raw_charger;
+    taskEXIT_CRITICAL();
+
+    out->is_present     = snap.is_present;
+    out->vbus_connected = snap.vbus_connected;
+    out->otg_active     = snap.otg_active;
+    out->charge_state   = (bsp_charge_state_t)snap.charge_state;
+    out->fault_reg      = snap.fault_reg;
+    out->vbat_mv        = snap.vbat_mv;
+    out->vbus_mv        = snap.vbus_mv;
 }
 
 void bsp_power_get_battery(bsp_battery_data_t *out)
@@ -88,12 +110,16 @@ void bsp_power_get_battery(bsp_battery_data_t *out)
     if (out == NULL) {
         return;
     }
-    out->is_present          = raw_gauge.is_present;
-    out->voltage_mv          = raw_gauge.voltage_mv;
-    out->current_ma          = raw_gauge.current_ma;
-    out->soc_percent         = raw_gauge.soc_percent;
-    out->remaining_cap_mah   = raw_gauge.remaining_cap_mah;
-    out->full_charge_cap_mah = raw_gauge.full_charge_cap_mah;
-    out->design_cap_mah      = raw_gauge.design_cap_mah;
-    out->temp_celsius        = raw_gauge.temp_celsius;
+    taskENTER_CRITICAL();
+    BQ27220_Data_t snap = raw_gauge;
+    taskEXIT_CRITICAL();
+
+    out->is_present          = snap.is_present;
+    out->voltage_mv          = snap.voltage_mv;
+    out->current_ma          = snap.current_ma;
+    out->soc_percent         = snap.soc_percent;
+    out->remaining_cap_mah   = snap.remaining_cap_mah;
+    out->full_charge_cap_mah = snap.full_charge_cap_mah;
+    out->design_cap_mah      = snap.design_cap_mah;
+    out->temp_celsius        = snap.temp_celsius;
 }

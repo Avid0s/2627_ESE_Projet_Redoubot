@@ -1,5 +1,7 @@
 #include "app_sensors.h"
 #include "bsp.h"
+#include "FreeRTOS.h"
+#include "task.h"
 #include <stddef.h>
 
 #define APP_SENSORS_POLL_PERIOD_MS  150u
@@ -30,34 +32,53 @@ void app_sensors_process(void)
     last_poll_ms = now;
 
     if (bsp_sensors_apds_is_ready()) {
-        bsp_sensors_apds_read(&cached_apds);
+        app_apds_data_t tmp_apds;
+        if (bsp_sensors_apds_read(&tmp_apds)) {
+            taskENTER_CRITICAL();
+            cached_apds = tmp_apds;
+            taskEXIT_CRITICAL();
+        }
     }
     if (bsp_sensors_tof_is_ready()) {
-        cached_tof_mm = bsp_sensors_tof_read_mm();
+        int dist = bsp_sensors_tof_read_mm();
+        taskENTER_CRITICAL();
+        cached_tof_mm = dist;
+        taskEXIT_CRITICAL();
     }
 }
 
 void app_sensors_get_apds(app_apds_data_t *out)
 {
     if (out != NULL) {
+        taskENTER_CRITICAL();
         *out = cached_apds;
+        taskEXIT_CRITICAL();
     }
 }
 
 bool app_sensors_is_object_close(uint8_t proximity_threshold)
 {
-    return cached_apds.valid && (cached_apds.proximity >= proximity_threshold);
+    taskENTER_CRITICAL();
+    bool close = cached_apds.valid && (cached_apds.proximity >= proximity_threshold);
+    taskEXIT_CRITICAL();
+    return close;
 }
 
 int app_sensors_get_distance_mm(void)
 {
-    return cached_tof_mm;
+    taskENTER_CRITICAL();
+    int dist = cached_tof_mm;
+    taskEXIT_CRITICAL();
+    return dist;
 }
 
 int app_sensors_read_distance_now_mm(void)
 {
-    cached_tof_mm = bsp_sensors_tof_read_mm();
-    return cached_tof_mm;
+    int dist = bsp_sensors_tof_read_mm();
+    taskENTER_CRITICAL();
+    cached_tof_mm = dist;
+    taskEXIT_CRITICAL();
+    return dist;
 }
 
 void app_sensors_set_scan_hooks(const app_scan_hooks_t *hooks)
