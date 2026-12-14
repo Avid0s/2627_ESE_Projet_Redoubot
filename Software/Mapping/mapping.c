@@ -1,65 +1,70 @@
 
+#include "mapping.h"
 
-void mapping_init(int width, int length){
-    //say the tabale is 2 meters by 3 meters, an we want a pixel of the resolution to be around 1 cm squares
-    //200 by 300 should be good
-    global bool point_Map[width][length];
+#include "../Middleware/Odometry/odom.h"
+
+#include <math.h>
+#include <stdio.h>
+
+static bool point_map[MAP_WIDTH_CM][MAP_LENGTH_CM];
+
+void mapping_init(void)
+{
+    // La table represente 2 metres par 3 metres.
+    // Chaque pixel represente environ un carre de 1 cm.
+    clear_map();
 }
 
-void clear_map(void){
-    for (int i = 0; i < width; i++){
-        for (int j = 0; j < length; j++){
-            point_Map[i][j] = false;
+void clear_map(void)
+{
+    for (int x = 0; x < MAP_WIDTH_CM; ++x) {
+        for (int y = 0; y < MAP_LENGTH_CM; ++y) {
+            point_map[x][y] = false;
         }
     }
 }
 
-void generate_map(void){
-    //get bot coords on map from odom
+void generate_map(uint16_t tof_distance_mm, float tof_angle_rad)
+{
+    // Recuperer les coordonnees du robot depuis l'odometrie.
+    OdomPose robot = odom_get_pose();
 
-    //command to make the bot spin
-    //command to get the tof value, and accelerometer value every 5 ms
+    // Commande pour faire tourner le robot.
+    // Recuperer la valeur du ToF et de l'accelerometre toutes les 5 ms.
+    float distance_m = tof_distance_mm * 0.001f;
+    float detection_angle = robot.theta + tof_angle_rad;
 
-    if (tof < 100){
-        ////calculate coords of bot from accelero
-        ////calculate coord of detection from tof and angle of bot
-        y_detection = cos(angle_robot) * tof;
-        angle_oppos = 180 - angle_robot - 90;
-        x_detection = 1/(atan(angle_robot/angle_oppos)/y_detection);
+    // Calculer les coordonnees absolues de la detection.
+    float x_m = robot.x + distance_m * cosf(detection_angle);
+    float y_m = robot.y + distance_m * sinf(detection_angle);
 
-        int x_rounded = roundf(x_detection);
-        int y_rounded = roundf(y_detection);
+    // Calculer les coordonnees du point detecte a partir du ToF.
+    // Le robot fournit un angle, le ToF fournit une distance hypoteneuse.
+    int x_cm = (int)lroundf(x_m * 100.0f);
+    int y_cm = (int)lroundf(y_m * 100.0f);
 
-        point_Map[x_rounded][y_rounded] = true;
-        ////tof val = hypotenuse
-        ////angle robot = angle 1
-        ////180 - angle robot - 90 = angle 2
-        ////tan(l1/l2) = a1/a2 <=> l1/l2 = atan(a1/a2)
-        ////cos(angle rob) * tof = l1
-        ////l2 = 1/(atan(a1/a2)/l1) 
+    if (x_cm >= 0 && x_cm < MAP_WIDTH_CM &&
+        y_cm >= 0 && y_cm < MAP_LENGTH_CM) {
+        point_map[x_cm][y_cm] = true;
+        // Filtrer les murs :
+        // verifier si une detection a des voisins ayant eux-memes des voisins.
+        // Si c'est le cas, elle fait partie d'un mur.
     }
-
-
-    //// 
-    //filter out the walls
-    //check if a detection has neighbors, and if those neighbors have neighbors, if so, then it is a wall and should be removed from the map
-    
 }
 
-void print_map(void){
-    for (int i = 0; i < width; i++){
-        for (int j = 0; j < length; j++){
-            if (point_Map[i][j] == true){
-                printf("1");
-            } else {
-                printf("0");
-            }
+void print_map(void)
+{
+    for (int x = 0; x < MAP_WIDTH_CM; ++x) {
+        for (int y = 0; y < MAP_LENGTH_CM; ++y) {
+            printf("%c", point_map[x][y] ? '1' : '0');
         }
         printf("\n");
     }
 }
 
-void update_map(void){
-    //same as above but w/o clearing map?
-    //need to clear removed cans too
+void update_map(uint16_t tof_distance_mm, float tof_angle_rad)
+{
+    // Meme fonctionnement que generate_map, sans effacer la carte.
+    // Les anciennes detections doivent etre retirees si elles ne sont plus presentes.
+    generate_map(tof_distance_mm, tof_angle_rad);
 }

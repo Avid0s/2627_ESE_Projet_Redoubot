@@ -2,26 +2,52 @@
 // Fichier : odom.c
 // Auteur : G Vid
 
-//Boucle d'odométrie à 5 ms (osDelayUntil) : Calculer le déplacement linéaire d 
-// via la moyenne des deux roues, et l'angle  par intégration du gyroscope Z 
-// (ou filtre complémentaire encodeurs/gyro). Mettre à jour X=X+d() et Y=Y+d().
+// Boucle d'odometrie a 5 ms (osDelayUntil) : calculer le deplacement lineaire d
+// via la moyenne des deux roues, et l'angle par integration du gyroscope Z
+// (ou filtre complementaire encodeurs/gyro). Mettre a jour X=X+d() et Y=Y+d().
 
-void odom(void *parameters)
+#include "odom.h"
+
+#include <math.h>
+
+static volatile OdomPose odom_pose = {0.0f, 0.0f, 0.0f};
+
+void odom_init(void)
 {
-  TickType_t xLastWakeTime;
-  xLastWakeTime = xTaskGetTickCount();
-  while (1)
-  {
-    // Calcul de la distance parcourue par le robot
-    float d = (deltaD + deltaG) / 2.0; // moyenne des deux roues
+    odom_pose.x = 0.0f;
+    odom_pose.y = 0.0f;
+    odom_pose.theta = 0.0f;
+}
 
-    // Calcul de l'angle du robot
-    float angle = sommeAnVif; // angle filtré
+void odom_update(float delta_left_m, float delta_right_m, float theta_rad)
+{
+    float distance_m = (delta_left_m + delta_right_m) * 0.5f;
 
-    // Mise à jour des coordonnées X et Y du robot
-    X += d * cos(angle);
-    Y += d * sin(angle);
+    odom_pose.x += distance_m * cosf(theta_rad);
+    odom_pose.y += distance_m * sinf(theta_rad);
+    odom_pose.theta = theta_rad;
+}
 
-    vTaskDelayUntil(&xLastWakeTime, pdMS_TO_TICKS(5)); // boucle toutes les 5 ms
-  }
+OdomPose odom_get_pose(void)
+{
+    return (OdomPose){
+        odom_pose.x,
+        odom_pose.y,
+        odom_pose.theta
+    };
+}
+
+float odom_get_x(void)
+{
+    return odom_pose.x;
+}
+
+float odom_get_y(void)
+{
+    return odom_pose.y;
+}
+
+float odom_get_theta(void)
+{
+    return odom_pose.theta;
 }
