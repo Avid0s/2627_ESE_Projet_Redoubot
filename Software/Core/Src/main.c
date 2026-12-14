@@ -91,6 +91,86 @@ int __io_getchar(void){
 	HAL_UART_Transmit(&huart1, (uint8_t *)&ch, 1, HAL_MAX_DELAY);
 	return ch;
 }
+
+#include "app_power.h"
+#include <stdio.h>
+#include <stdbool.h>
+
+/* Assure-toi d'avoir l'include de ta HAL (ex: #include "stm32xx_hal.h") */
+
+void run_power_test_blocking(void)
+{
+    bsp_charger_status_t chrg;
+
+    printf("\r\n=== DEBUT DU TEST CHARGE & OTG ===\r\n");
+    app_power_init();
+    HAL_Delay(200);
+
+    /* ---------------------------------------------------------
+     * ETAPE 1 : Test de la charge (tant que l'USB est branché)
+     * --------------------------------------------------------- */
+    app_power_process();
+    if (app_power_is_usb_connected())
+    {
+        printf("[1] USB detecte -> Activation de la charge...\r\n");
+        app_power_set_otg(false);
+        app_power_set_charge(true);
+
+        /* Boucle d'observation tant que le câble reste branché */
+        while (app_power_is_usb_connected())
+        {
+            printf("[CHARGE] En cours: %s | SoC: %u%% | Vbat: %u mV | Ibat: %d mA\r\n",
+                   app_power_is_charging() ? "OUI" : "NON (Terminee/Attente)",
+                   app_power_get_soc(),
+                   app_power_get_voltage_mv(),
+                   app_power_get_current_ma());
+
+            if (app_power_has_fault()) {
+                app_power_get_charger(&chrg);
+                printf("[ERREUR] Defaut chargeur detecte : 0x%02X\r\n", chrg.fault_reg);
+            }
+
+            HAL_Delay(1000);
+            app_power_process(); // Rafraîchit le cache pour détecter le débranchement
+        }
+
+        printf("\r\n[2] >>> USB DECONNECTE ! <<<\r\n");
+    }
+    else
+    {
+        printf("[1] USB deja deconnecte au demarrage.\r\n");
+    }
+
+    /* ---------------------------------------------------------
+     * ETAPE 2 : Activation de l'OTG
+     * --------------------------------------------------------- */
+    printf("[3] Arret de la charge et activation de l'OTG...\r\n");
+    app_power_set_charge(false);
+    HAL_Delay(100);
+
+    if (!app_power_set_otg(true))
+    {
+        printf("[ERREUR] Echec de la commande app_power_set_otg(true)\r\n");
+        return;
+    }
+
+    /* Laisse le temps au composant chargeur de démarrer le boost 5V */
+    HAL_Delay(500);
+    app_power_process();
+    app_power_get_charger(&chrg);
+
+    if (chrg.otg_active)
+    {
+        printf("[SUCCES] OTG actif ! (5V present sur VBUS)\r\n");
+    }
+    else
+    {
+        printf("[ECHEC] OTG non actif dans les registres du chargeur (fault=0x%02X).\r\n", chrg.fault_reg);
+        return;
+    }
+
+    printf("=== FIN DU TEST ===\r\n");
+}
 /* USER CODE END 0 */
 
 /**
@@ -135,20 +215,23 @@ int main(void)
   MX_USART1_UART_Init();
   /* USER CODE BEGIN 2 */
 	HAL_Delay(500);
-	if (HM10_RunDiagnostic(&huart2)) {
-		/* Success: HM-10 replied "OK" and renamed itself to "STM32_BLE".
-           Open a BLE app (like LightBlue or nRF Connect) on your phone,
-           connect to "STM32_BLE", and send a message to see it echoed back. */
-		HM10_EchoLoop(&huart2);
-	} else {
-		/* Failed: Check 9600 baud rate, TX/RX wiring, or make sure the HM-10
-           LED is blinking (not already paired/solid). */
-		while (1) {
-			/* Set a debugger breakpoint here to catch initialization failure */
-			HAL_Delay(500);
-		}
-	}
+//	if (HM10_RunDiagnostic(&huart2)) {
+//		/* Success: HM-10 replied "OK" and renamed itself to "STM32_BLE".
+//           Open a BLE app (like LightBlue or nRF Connect) on your phone,
+//           connect to "STM32_BLE", and send a message to see it echoed back. */
+//		HM10_EchoLoop(&huart2);
+//	} else {
+//		/* Failed: Check 9600 baud rate, TX/RX wiring, or make sure the HM-10
+//           LED is blinking (not already paired/solid). */
+//		while (1) {
+//			/* Set a debugger breakpoint here to catch initialization failure */
+//			HAL_Delay(500);
+//		}
+//	}
 	app_init();
+	HAL_Delay(500);
+	//run_power_test_blocking();
+
   /* USER CODE END 2 */
 
   /* Infinite loop */
