@@ -2,12 +2,13 @@
 #include "bsp.h"
 #include <stddef.h>
 
-#define APP_SENSORS_POLL_PERIOD_MS  150u
+#define APP_SENSORS_POLL_PERIOD_MS  20u
 #define APP_SCAN_SWEEP_DEG          360.0f
 #define APP_SCAN_TIMEOUT_MS         10000u
 #define APP_OBJ_MAX_RANGE_MM        600
 #define APP_OBJ_JUMP_MM             80
 #define APP_OBJ_MIN_PTS             2
+#define APP_COLOR_MIN_CLEAR         30u
 
 static uint32_t         last_poll_ms  = 0u;
 static app_apds_data_t  cached_apds   = {0};
@@ -44,9 +45,55 @@ void app_sensors_get_apds(app_apds_data_t *out)
     }
 }
 
+bool app_sensors_read_apds_now(app_apds_data_t *out)
+{
+    if (!bsp_sensors_apds_is_ready()) {
+        return false;
+    }
+    bool ok = bsp_sensors_apds_read(&cached_apds);
+    if (out != NULL) {
+        *out = cached_apds;
+    }
+    return ok;
+}
+
 bool app_sensors_is_object_close(uint8_t proximity_threshold)
 {
     return cached_apds.valid && (cached_apds.proximity >= proximity_threshold);
+}
+
+app_color_t app_sensors_classify_color(const app_apds_data_t *data)
+{
+    if (data == NULL || !data->valid || data->clear < APP_COLOR_MIN_CLEAR) {
+        return APP_COLOR_UNKNOWN;
+    }
+
+    uint16_t r = data->red;
+    uint16_t g = data->green;
+    uint16_t b = data->blue;
+
+    /* Yellow has high red and green relative to blue */
+    if ((r > (uint16_t)(b * 2u)) && (g > (uint16_t)(b * 2u)) &&
+        ((r > g) ? (r - g) : (g - r)) < (uint16_t)((r + g) / 3u)) {
+        return APP_COLOR_YELLOW;
+    }
+
+    if ((r > g) && (r > b) && ((uint32_t)r * 10u >= (uint32_t)g * 13u) && ((uint32_t)r * 10u >= (uint32_t)b * 13u)) {
+        return APP_COLOR_RED;
+    }
+    if ((g > r) && (g > b) && ((uint32_t)g * 10u >= (uint32_t)r * 12u) && ((uint32_t)g * 10u >= (uint32_t)b * 12u)) {
+        return APP_COLOR_GREEN;
+    }
+    if ((b > r) && (b > g) && ((uint32_t)b * 10u >= (uint32_t)r * 12u) && ((uint32_t)b * 10u >= (uint32_t)g * 12u)) {
+        return APP_COLOR_BLUE;
+    }
+
+    return APP_COLOR_UNKNOWN;
+}
+
+bool app_sensors_are_ready(void)
+{
+    return bsp_sensors_apds_is_ready() && bsp_sensors_tof_is_ready();
 }
 
 int app_sensors_get_distance_mm(void)
