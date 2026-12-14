@@ -12,8 +12,8 @@
 
 /* Flip so that a positive speed means "forward" for both sides */
 static const bool motor_invert[2] = {
-    [BSP_MOTOR_LEFT]  = false,
-    [BSP_MOTOR_RIGHT] = true
+    [BSP_MOTOR_LEFT]  = true,
+    [BSP_MOTOR_RIGHT] = false
 };
 
 static bool     imu_ready       = false;

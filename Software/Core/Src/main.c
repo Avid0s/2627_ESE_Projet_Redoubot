@@ -24,6 +24,7 @@
 /* USER CODE BEGIN Includes */
 #include "app.h"
 #include <stdio.h>
+#include "driver.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
