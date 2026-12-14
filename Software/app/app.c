@@ -356,61 +356,45 @@ static void step_depot(uint32_t now)
     }
 }
 
-static void app_io_task(void *argument)
+static void set_neopixel_white(void)
 {
-	(void)argument;
-	TickType_t last_wake = xTaskGetTickCount();
-
-	for (;;) {
-		bsp_io_process();
-		app_io_process();
-		vTaskDelayUntil(&last_wake, pdMS_TO_TICKS(APP_PERIOD_IO_MS));
-	}
+    app_io_set_led_color(255u, 255u, 255u);
+    app_io_set_led_mode(APP_IO_LED_MODE_SOLID);
 }
 
-static void app_motion_task(void *argument)
+static void set_neopixel_off(void)
 {
-	(void)argument;
-	TickType_t last_wake = xTaskGetTickCount();
-
-	for (;;) {
-		bsp_motion_process();
-		app_motion_process();
-		vTaskDelayUntil(&last_wake, pdMS_TO_TICKS(APP_PERIOD_MOTION_MS));
-	}
+    app_io_set_led_mode(APP_IO_LED_MODE_OFF);
 }
 
-static void app_sensors_task(void *argument)
+static void set_neopixel_blink_red(void)
 {
-	(void)argument;
-	TickType_t last_wake = xTaskGetTickCount();
-
-	for (;;) {
-		bsp_sensors_process();
-		app_sensors_process();
-		vTaskDelayUntil(&last_wake, pdMS_TO_TICKS(APP_PERIOD_SENSORS_MS));
-	}
+    app_io_set_led_color(255u, 0u, 0u);
+    app_io_set_led_period(250u);
+    app_io_set_led_mode(APP_IO_LED_MODE_BLINK);
 }
 
-static void app_power_task(void *argument)
+static void get_zone_coords(app_color_t color)
 {
-	(void)argument;
-	TickType_t last_wake = xTaskGetTickCount();
-
-	for (;;) {
-		bsp_power_process();
-		app_power_process();
-		vTaskDelayUntil(&last_wake, pdMS_TO_TICKS(APP_PERIOD_POWER_MS));
-	}
+    size_t idx = (size_t)color;
+    if (idx >= (sizeof(zone_table) / sizeof(zone_table[0]))) {
+        idx = APP_COLOR_UNKNOWN;
+    }
+    app_motion_set_target_xy(zone_table[idx].x_mm, zone_table[idx].y_mm);
 }
 
-static void app_main_task(void *argument)
+static bool is_battery_critical(void)
 {
-	(void)argument;
-	TickType_t last_wake = xTaskGetTickCount();
-	if (app_get_state() != APP_STATE_ERROR){
-		app_test_start();
-	}
+    if (app_power_is_usb_connected()) {
+        return false;
+    }
+    bsp_battery_data_t batt = {0};
+    app_power_get_battery(&batt);
+    if (!batt.is_present) {
+        return false;
+    }
+    return (batt.soc_percent < APP_SOC_MIN_PCT);
+}
 
     for (;;) {
         flush_log_one();
