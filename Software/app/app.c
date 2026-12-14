@@ -358,56 +358,59 @@ static void step_depot(uint32_t now)
 
 static void app_io_task(void *argument)
 {
-    (void)argument;
-    TickType_t last_wake = xTaskGetTickCount();
+	(void)argument;
+	TickType_t last_wake = xTaskGetTickCount();
 
-    for (;;) {
-        bsp_io_process();
-        app_io_process();
-        vTaskDelayUntil(&last_wake, pdMS_TO_TICKS(APP_PERIOD_IO_MS));
-    }
+	for (;;) {
+		bsp_io_process();
+		app_io_process();
+		vTaskDelayUntil(&last_wake, pdMS_TO_TICKS(APP_PERIOD_IO_MS));
+	}
 }
 
 static void app_motion_task(void *argument)
 {
-    (void)argument;
-    TickType_t last_wake = xTaskGetTickCount();
+	(void)argument;
+	TickType_t last_wake = xTaskGetTickCount();
 
-    for (;;) {
-        bsp_motion_process();
-        app_motion_process();
-        vTaskDelayUntil(&last_wake, pdMS_TO_TICKS(APP_PERIOD_MOTION_MS));
-    }
+	for (;;) {
+		bsp_motion_process();
+		app_motion_process();
+		vTaskDelayUntil(&last_wake, pdMS_TO_TICKS(APP_PERIOD_MOTION_MS));
+	}
 }
 
 static void app_sensors_task(void *argument)
 {
-    (void)argument;
-    TickType_t last_wake = xTaskGetTickCount();
+	(void)argument;
+	TickType_t last_wake = xTaskGetTickCount();
 
-    for (;;) {
-        bsp_sensors_process();
-        app_sensors_process();
-        vTaskDelayUntil(&last_wake, pdMS_TO_TICKS(APP_PERIOD_SENSORS_MS));
-    }
+	for (;;) {
+		bsp_sensors_process();
+		app_sensors_process();
+		vTaskDelayUntil(&last_wake, pdMS_TO_TICKS(APP_PERIOD_SENSORS_MS));
+	}
 }
 
 static void app_power_task(void *argument)
 {
-    (void)argument;
-    TickType_t last_wake = xTaskGetTickCount();
+	(void)argument;
+	TickType_t last_wake = xTaskGetTickCount();
 
-    for (;;) {
-        bsp_power_process();
-        app_power_process();
-        vTaskDelayUntil(&last_wake, pdMS_TO_TICKS(APP_PERIOD_POWER_MS));
-    }
+	for (;;) {
+		bsp_power_process();
+		app_power_process();
+		vTaskDelayUntil(&last_wake, pdMS_TO_TICKS(APP_PERIOD_POWER_MS));
+	}
 }
 
 static void app_main_task(void *argument)
 {
-    (void)argument;
-    TickType_t last_wake = xTaskGetTickCount();
+	(void)argument;
+	TickType_t last_wake = xTaskGetTickCount();
+	if (app_get_state() != APP_STATE_ERROR){
+		app_test_start();
+	}
 
     for (;;) {
         flush_log_one();
@@ -496,26 +499,26 @@ void app_set_state(app_state_t state)
 
 app_state_t app_get_state(void)
 {
-    taskENTER_CRITICAL();
-    app_state_t st = current_state;
-    taskEXIT_CRITICAL();
-    return st;
+	taskENTER_CRITICAL();
+	app_state_t st = current_state;
+	taskEXIT_CRITICAL();
+	return st;
 }
 
 void vApplicationStackOverflowHook(TaskHandle_t xTask, char *pcTaskName)
 {
-    (void)xTask;
-    (void)pcTaskName;
-    taskDISABLE_INTERRUPTS();
-    for (;;) {
-    }
+	(void)xTask;
+	(void)pcTaskName;
+	taskDISABLE_INTERRUPTS();
+	for (;;) {
+	}
 }
 
 void vApplicationMallocFailedHook(void)
 {
-    taskDISABLE_INTERRUPTS();
-    for (;;) {
-    }
+	taskDISABLE_INTERRUPTS();
+	for (;;) {
+	}
 }
 
 app_substate_t app_get_substate(void)
