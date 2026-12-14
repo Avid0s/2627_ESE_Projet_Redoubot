@@ -334,81 +334,267 @@ static void step_depot(uint32_t now)
     }
 }
 
-static void app_io_task(void *argument)
+static void set_neopixel_white(void)
 {
-	(void)argument;
-	TickType_t last_wake = xTaskGetTickCount();
-
-	for (;;) {
-		bsp_io_process();
-		app_io_process();
-		vTaskDelayUntil(&last_wake, pdMS_TO_TICKS(APP_PERIOD_IO_MS));
-	}
+    app_io_set_led_color(255u, 255u, 255u);
+    app_io_set_led_mode(APP_IO_LED_MODE_SOLID);
 }
 
-static void app_motion_task(void *argument)
+static void set_neopixel_off(void)
 {
-	(void)argument;
-	TickType_t last_wake = xTaskGetTickCount();
-
-	for (;;) {
-		bsp_motion_process();
-		app_motion_process();
-		vTaskDelayUntil(&last_wake, pdMS_TO_TICKS(APP_PERIOD_MOTION_MS));
-	}
+    app_io_set_led_mode(APP_IO_LED_MODE_OFF);
 }
 
-static void app_sensors_task(void *argument)
+static void set_neopixel_blink_red(void)
 {
-	(void)argument;
-	TickType_t last_wake = xTaskGetTickCount();
-
-	for (;;) {
-		bsp_sensors_process();
-		app_sensors_process();
-		vTaskDelayUntil(&last_wake, pdMS_TO_TICKS(APP_PERIOD_SENSORS_MS));
-	}
+    app_io_set_led_color(255u, 0u, 0u);
+    app_io_set_led_period(250u);
+    app_io_set_led_mode(APP_IO_LED_MODE_BLINK);
 }
 
-static void app_power_task(void *argument)
+static void get_zone_coords(app_color_t color)
 {
-	(void)argument;
-	TickType_t last_wake = xTaskGetTickCount();
-
-	for (;;) {
-		bsp_power_process();
-		app_power_process();
-		vTaskDelayUntil(&last_wake, pdMS_TO_TICKS(APP_PERIOD_POWER_MS));
-	}
+    size_t idx = (size_t)color;
+    if (idx >= (sizeof(zone_table) / sizeof(zone_table[0]))) {
+        idx = APP_COLOR_UNKNOWN;
+    }
+    app_motion_set_target_xy(zone_table[idx].x_mm, zone_table[idx].y_mm);
 }
 
-static void app_main_task(void *argument)
+static bool is_battery_critical(void)
 {
-	(void)argument;
-	TickType_t last_wake = xTaskGetTickCount();
-	if (app_get_state() != APP_STATE_ERROR){
-		app_test_start();
-	}
+    if (app_power_is_usb_connected()) {
+        return false;
+    }
+    bsp_battery_data_t batt = {0};
+    app_power_get_battery(&batt);
+    if (!batt.is_present) {
+        return false;
+    }
+    return (batt.soc_percent < APP_SOC_MIN_PCT);
+}
 
-	for (;;) {
-		app_state_t st = app_get_state();
-		if (st != APP_STATE_ERROR) {
-			if (app_power_is_usb_connected()) {
-				if (st == APP_STATE_LOW_BATTERY) {
-					app_set_state(APP_STATE_IDLE);
-				}
-			} else if (app_power_is_low_battery()) {
-				app_set_state(APP_STATE_LOW_BATTERY);
-			}
-		}
+static bool is_battery_ok(void)
+{
+    return !is_battery_critical() && !app_power_is_low_battery();
+}
 
-		app_test_process();
-		vTaskDelayUntil(&last_wake, pdMS_TO_TICKS(APP_PERIOD_MAIN_MS));
-	}
+static void enter_state(app_state_t next)
+{
+    current_state = next;
+
+    switch (next) {
+        case APP_STATE_INIT:
+            current_substate = APP_SUB_CONFIG_PERIPHERIQUES;
+            break;
+
+        case APP_STATE_RECHERCHE:
+            current_substate = APP_SUB_ROTATION_BALAYAGE;
+            app_motion_set_mode(APP_MOTION_ROTATE_SCAN);
+            break;
+
+        case APP_STATE_APPROCHE:
+            current_substate = APP_SUB_ALIGNEMENT_CIBLE;
+            app_motion_set_mode(APP_MOTION_ALIGN_TOF_MIN);
+            break;
+
+        case APP_STATE_SAISIE_ET_LECTURE:
+            current_substate = APP_SUB_ATTENTE_FERMETURE;
+            state_timer_ms = bsp_get_tick();
+            break;
+
+        case APP_STATE_NAVIGATION_ZONE:
+            current_substate = APP_SUB_ROTATION_CAP;
+            app_motion_set_mode(APP_MOTION_ROTATE_TO_YAW);
+            break;
+
+        case APP_STATE_DEPOT:
+            current_substate = APP_SUB_ATTENTE_OUVERTURE;
+            state_timer_ms = bsp_get_tick();
+            break;
+
+        case APP_STATE_ERREUR_CRITIQUE:
+            current_substate = APP_SUB_ARRET_URGENCE;
+            app_motion_disable_driver();
+            set_neopixel_blink_red();
+            queue_audio(SND_ALARM);
+            break;
+
+        default:
+            break;
+    }
+}
+
+static void step_init(void)
+{
+    switch (current_substate) {
+        case APP_SUB_CONFIG_PERIPHERIQUES:
+            /* bsp_init() + app_*_init() already ran in app_init() (Evt_InitOK) */
+            current_substate = APP_SUB_CALIBRATION_IMU;
+            if (app_motion_is_imu_ready()) {
+                app_motion_calibrate_imu();
+            }
+            break;
+
+        case APP_SUB_CALIBRATION_IMU:
+            /* Evt_GyroCalibrated -> ReadBQ27220() */
+            current_substate = APP_SUB_VERIFICATION_BATTERIE;
+            app_power_process();
+            break;
+
+        case APP_SUB_VERIFICATION_BATTERIE: {
+            bool battery_ok = is_battery_ok();
+            bool sensors_ok = bsp_init_ok && app_sensors_are_ready() && app_motion_is_imu_ready();
+
+            if (battery_ok && sensors_ok) {
+                app_motion_gripper_open();
+                queue_audio(SND_START);
+                queue_log("INIT->RECHERCHE");
+                enter_state(APP_STATE_RECHERCHE);
+            } else {
+                queue_log("ERR_INIT");
+                enter_state(APP_STATE_ERREUR_CRITIQUE);
+            }
+            break;
+        }
+
+        default:
+            break;
+    }
+}
+
+static void step_recherche(bool tick_20ms, int tof_mm)
+{
+    if (tick_20ms && tof_mm > 0 && tof_mm < APP_D_DETECT_MM) {
+        app_motion_set_mode(APP_MOTION_APPROACH_SLOW);
+        queue_log("CIBLE_DETECTEE");
+        enter_state(APP_STATE_APPROCHE);
+        return;
+    }
+
+    switch (current_substate) {
+        case APP_SUB_ROTATION_BALAYAGE:
+            if (app_motion_get_scan_angle_deg() >= APP_SCAN_FULL_ANGLE_DEG) {
+                current_substate = APP_SUB_DEPLACEMENT_EXPLORATION;
+                app_motion_set_mode(APP_MOTION_GOTO_NEXT_WP);
+            }
+            break;
+
+        case APP_SUB_DEPLACEMENT_EXPLORATION:
+            if (app_motion_is_target_reached()) {
+                current_substate = APP_SUB_ROTATION_BALAYAGE;
+                app_motion_set_mode(APP_MOTION_ROTATE_SCAN);
+            }
+            break;
+
+        default:
+            break;
+    }
+}
+
+static void step_approche(bool tick_20ms, int tof_mm)
+{
+    if (tick_20ms) {
+        app_motion_feed_tof_mm(tof_mm);
+
+        if (tof_mm <= 0 || tof_mm > APP_D_DETECT_MM) {
+            app_motion_set_mode(APP_MOTION_ROTATE_SCAN);
+            queue_log("CIBLE_PERDUE");
+            enter_state(APP_STATE_RECHERCHE);
+            return;
+        }
+        if (tof_mm <= APP_D_GRAB_MM) {
+            app_motion_set_mode(APP_MOTION_STOP);
+            app_motion_gripper_close();
+            set_neopixel_white();
+            enter_state(APP_STATE_SAISIE_ET_LECTURE);
+            return;
+        }
+    }
+
+    if (current_substate == APP_SUB_ALIGNEMENT_CIBLE) {
+        if (app_motion_is_yaw_reached() &&
+            fabsf(app_motion_get_yaw_error_deg()) < APP_EPS_YAW_DEG) {
+            current_substate = APP_SUB_AVANCE_LENTE;
+            app_motion_set_mode(APP_MOTION_FORWARD_SLOW);
+        }
+    }
+}
+
+static void step_saisie_et_lecture(uint32_t now)
+{
+    if (current_substate == APP_SUB_ATTENTE_FERMETURE) {
+        if ((now - state_timer_ms) >= APP_TIMER_GRAB_CLOSE_MS) {
+            current_substate = APP_SUB_LECTURE_COULEUR;
+
+            app_apds_data_t apds = {0};
+            app_sensors_read_apds_now(&apds);
+            set_neopixel_off();
+
+            app_color_t color = app_sensors_classify_color(&apds);
+            int tof_mm = app_sensors_read_distance_now_mm();
+
+            if (color == APP_COLOR_UNKNOWN || tof_mm <= 0 || tof_mm > APP_D_GRAB_MM) {
+                app_motion_gripper_open();
+                queue_audio(SND_FAIL);
+                queue_log("ECHEC_PRISE");
+                enter_state(APP_STATE_RECHERCHE);
+            } else {
+                get_zone_coords(color);
+                queue_audio(SND_VALID);
+                queue_log("COULEUR_OK");
+                enter_state(APP_STATE_NAVIGATION_ZONE);
+            }
+        }
+    }
+}
+
+static void step_navigation_zone(void)
+{
+    if (app_motion_is_target_reached() &&
+        app_motion_get_dist_error_mm() < APP_EPS_DIST_MM) {
+        app_motion_set_mode(APP_MOTION_STOP);
+        app_motion_gripper_open();
+        enter_state(APP_STATE_DEPOT);
+        return;
+    }
+
+    if (current_substate == APP_SUB_ROTATION_CAP) {
+        if (app_motion_is_yaw_reached() &&
+            fabsf(app_motion_get_yaw_error_deg()) < APP_EPS_YAW_DEG) {
+            current_substate = APP_SUB_DEPLACEMENT_LIGNE_DROITE;
+            app_motion_set_mode(APP_MOTION_GOTO_XY);
+        }
+    }
+}
+
+static void step_depot(uint32_t now)
+{
+    switch (current_substate) {
+        case APP_SUB_ATTENTE_OUVERTURE:
+            if ((now - state_timer_ms) >= APP_TIMER_DROP_OPEN_MS) {
+                current_substate = APP_SUB_RECUL_DEGAGEMENT;
+                app_motion_set_mode(APP_MOTION_REVERSE_15CM);
+            }
+            break;
+
+        case APP_SUB_RECUL_DEGAGEMENT:
+            if (app_motion_is_target_reached()) {
+                app_motion_set_mode(APP_MOTION_ROTATE_SCAN);
+                queue_audio(SND_DROP);
+                queue_log("DEPOT_OK");
+                enter_state(APP_STATE_RECHERCHE);
+            }
+            break;
+
+        default:
+            break;
+    }
 }
 
 void app_init(void)
 {
+<<<<<<< HEAD
 <<<<<<< HEAD
     bsp_init_ok = bsp_init();
 
@@ -429,13 +615,16 @@ void app_init(void)
     app_sensors_set_scan_hooks(&scan_hooks);
 =======
 	bool bsp_ok = bsp_init();
+=======
+    bsp_init_ok = bsp_init();
+>>>>>>> 6540dc6 (feat: finished fsm)
 
-	app_io_init();
-	app_motion_init();
-	app_sensors_init();
-	app_power_init();
-	app_test_init();
+    app_io_init();
+    app_motion_init();
+    app_sensors_init();
+    app_power_init();
 
+<<<<<<< HEAD
 	const app_scan_hooks_t scan_hooks = {
 			.start_turn  = app_scan_start_turn,
 			.stop_turn   = app_scan_stop_turn,
@@ -464,12 +653,19 @@ void app_init(void)
 	configASSERT(xTaskCreate(app_power_task,   "Power",   APP_TASK_STACK_POWER,   NULL, APP_TASK_PRIO_POWER,   NULL) == pdPASS);
 	configASSERT(xTaskCreate(app_main_task,    "Main",    APP_TASK_STACK_MAIN,    NULL, APP_TASK_PRIO_MAIN,    NULL) == pdPASS);
 >>>>>>> b24e54f (feat : finished the FreeRTOS integration)
+=======
+    last_20ms_tick = bsp_get_tick();
+    enter_state(APP_STATE_INIT);
+>>>>>>> 6540dc6 (feat: finished fsm)
 }
 
 void app_start(void)
 {
 <<<<<<< HEAD
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> 6540dc6 (feat: finished fsm)
     bsp_process();
     app_io_process();
     app_motion_process();
@@ -522,16 +718,20 @@ void app_start(void)
         default:
             break;
     }
+<<<<<<< HEAD
 =======
     vTaskStartScheduler();
 >>>>>>> 242ee0e (feat : Started the RTOS implementation)
 =======
 	vTaskStartScheduler();
 >>>>>>> b24e54f (feat : finished the FreeRTOS integration)
+=======
+>>>>>>> 6540dc6 (feat: finished fsm)
 }
 
 void app_set_state(app_state_t state)
 {
+<<<<<<< HEAD
 	bool changed = false;
 
 <<<<<<< HEAD
@@ -561,6 +761,11 @@ void app_set_state(app_state_t state)
 		app_update_led_for_state(state);
 	}
 >>>>>>> b24e54f (feat : finished the FreeRTOS integration)
+=======
+    if (current_state != state) {
+        enter_state(state);
+    }
+>>>>>>> 6540dc6 (feat: finished fsm)
 }
 
 app_state_t app_get_state(void)
