@@ -10,6 +10,7 @@
 #include "task.h"
 #include <math.h>
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdio.h>
 
 #define APP_TASK_PRIO_MAIN          1
@@ -31,7 +32,6 @@
 #define APP_PERIOD_MAIN_MS          20u
 
 /* FSM thresholds and timings */
-#define APP_TICK_20MS_PERIOD_MS     20u
 #define APP_D_DETECT_MM             400
 #define APP_D_GRAB_MM               65
 #define APP_EPS_YAW_DEG             4.0f
@@ -67,7 +67,6 @@ static const zone_coords_t zone_table[] = {
 static volatile app_state_t current_state = APP_STATE_INIT;
 static app_substate_t current_substate = APP_SUB_CONFIG_PERIPHERIQUES;
 static uint32_t       state_timer_ms   = 0u;
-static uint32_t       last_20ms_tick   = 0u;
 static bool           bsp_init_ok      = false;
 
 /* Non-blocking log queue */
@@ -77,19 +76,29 @@ static uint8_t        log_tail = 0u;
 
 static void queue_log(const char *msg)
 {
+    taskENTER_CRITICAL();
     uint8_t next = (uint8_t)((log_head + 1u) % APP_LOG_QUEUE_SIZE);
     if (next != log_tail) {
         log_queue[log_head] = msg;
         log_head = next;
     }
+    taskEXIT_CRITICAL();
 }
 
 static void flush_log_one(void)
 {
+    const char *msg = NULL;
+
+    taskENTER_CRITICAL();
     if (log_tail != log_head) {
-        const char *msg = log_queue[log_tail];
+        msg = log_queue[log_tail];
         log_tail = (uint8_t)((log_tail + 1u) % APP_LOG_QUEUE_SIZE);
+    }
+    taskEXIT_CRITICAL();
+
+    if (msg != NULL && bsp_log_lock(20u)) {
         printf("[FSM][%lu] %s\r\n", (unsigned long)bsp_get_tick(), msg);
+        bsp_log_unlock();
     }
 }
 
@@ -116,7 +125,7 @@ static void set_neopixel_blink_red(void)
     app_io_set_led_mode(APP_IO_LED_MODE_BLINK);
 }
 
-static void get_zone_coords(app_color_t color)
+static void set_target_zone_coords(app_color_t color)
 {
     size_t idx = (size_t)color;
     if (idx >= (sizeof(zone_table) / sizeof(zone_table[0]))) {
@@ -140,11 +149,13 @@ static bool is_battery_critical(void)
 
 static bool is_battery_ok(void)
 {
+    /* Init requires > 15% SoC (app_power_is_low_battery); runtime aborts below 10% (hysteresis) */
     return !is_battery_critical() && !app_power_is_low_battery();
 }
 
 static void enter_state(app_state_t next)
 {
+    taskENTER_CRITICAL();
     current_state = next;
 
     switch (next) {
@@ -154,12 +165,10 @@ static void enter_state(app_state_t next)
 
         case APP_STATE_RECHERCHE:
             current_substate = APP_SUB_ROTATION_BALAYAGE;
-            app_motion_set_mode(APP_MOTION_ROTATE_SCAN);
             break;
 
         case APP_STATE_APPROCHE:
             current_substate = APP_SUB_ALIGNEMENT_CIBLE;
-            app_motion_set_mode(APP_MOTION_ALIGN_TOF_MIN);
             break;
 
         case APP_STATE_SAISIE_ET_LECTURE:
@@ -169,7 +178,6 @@ static void enter_state(app_state_t next)
 
         case APP_STATE_NAVIGATION_ZONE:
             current_substate = APP_SUB_ROTATION_CAP;
-            app_motion_set_mode(APP_MOTION_ROTATE_TO_YAW);
             break;
 
         case APP_STATE_DEPOT:
@@ -179,6 +187,27 @@ static void enter_state(app_state_t next)
 
         case APP_STATE_ERREUR_CRITIQUE:
             current_substate = APP_SUB_ARRET_URGENCE;
+            break;
+
+        default:
+            break;
+    }
+    taskEXIT_CRITICAL();
+
+    switch (next) {
+        case APP_STATE_RECHERCHE:
+            app_motion_set_mode(APP_MOTION_ROTATE_SCAN);
+            break;
+
+        case APP_STATE_APPROCHE:
+            app_motion_set_mode(APP_MOTION_ALIGN_TOF_MIN);
+            break;
+
+        case APP_STATE_NAVIGATION_ZONE:
+            app_motion_set_mode(APP_MOTION_ROTATE_TO_YAW);
+            break;
+
+        case APP_STATE_ERREUR_CRITIQUE:
             app_motion_disable_driver();
             set_neopixel_blink_red();
             queue_audio(SND_ALARM);
@@ -193,15 +222,11 @@ static void step_init(void)
 {
     switch (current_substate) {
         case APP_SUB_CONFIG_PERIPHERIQUES:
-            /* bsp_init() + app_*_init() already ran in app_init() (Evt_InitOK) */
+            /* bsp_motion_init() already calibrated the IMU before scheduler start */
             current_substate = APP_SUB_CALIBRATION_IMU;
-            if (app_motion_is_imu_ready()) {
-                app_motion_calibrate_imu();
-            }
             break;
 
         case APP_SUB_CALIBRATION_IMU:
-            /* Evt_GyroCalibrated -> ReadBQ27220() */
             current_substate = APP_SUB_VERIFICATION_BATTERIE;
             app_power_process();
             break;
@@ -227,10 +252,9 @@ static void step_init(void)
     }
 }
 
-static void step_recherche(bool tick_20ms, int tof_mm)
+static void step_recherche(int tof_mm)
 {
-    if (tick_20ms && tof_mm > 0 && tof_mm < APP_D_DETECT_MM) {
-        app_motion_set_mode(APP_MOTION_APPROACH_SLOW);
+    if (tof_mm > 0 && tof_mm < APP_D_DETECT_MM) {
         queue_log("CIBLE_DETECTEE");
         enter_state(APP_STATE_APPROCHE);
         return;
@@ -256,24 +280,21 @@ static void step_recherche(bool tick_20ms, int tof_mm)
     }
 }
 
-static void step_approche(bool tick_20ms, int tof_mm)
+static void step_approche(int tof_mm)
 {
-    if (tick_20ms) {
-        app_motion_feed_tof_mm(tof_mm);
+    app_motion_feed_tof_mm(tof_mm);
 
-        if (tof_mm <= 0 || tof_mm > APP_D_DETECT_MM) {
-            app_motion_set_mode(APP_MOTION_ROTATE_SCAN);
-            queue_log("CIBLE_PERDUE");
-            enter_state(APP_STATE_RECHERCHE);
-            return;
-        }
-        if (tof_mm <= APP_D_GRAB_MM) {
-            app_motion_set_mode(APP_MOTION_STOP);
-            app_motion_gripper_close();
-            set_neopixel_white();
-            enter_state(APP_STATE_SAISIE_ET_LECTURE);
-            return;
-        }
+    if (tof_mm <= 0 || tof_mm > APP_D_DETECT_MM) {
+        queue_log("CIBLE_PERDUE");
+        enter_state(APP_STATE_RECHERCHE);
+        return;
+    }
+    if (tof_mm <= APP_D_GRAB_MM) {
+        app_motion_set_mode(APP_MOTION_STOP);
+        app_motion_gripper_close();
+        set_neopixel_white();
+        enter_state(APP_STATE_SAISIE_ET_LECTURE);
+        return;
     }
 
     if (current_substate == APP_SUB_ALIGNEMENT_CIBLE) {
@@ -304,7 +325,7 @@ static void step_saisie_et_lecture(uint32_t now)
                 queue_log("ECHEC_PRISE");
                 enter_state(APP_STATE_RECHERCHE);
             } else {
-                get_zone_coords(color);
+                set_target_zone_coords(color);
                 queue_audio(SND_VALID);
                 queue_log("COULEUR_OK");
                 enter_state(APP_STATE_NAVIGATION_ZONE);
@@ -344,7 +365,6 @@ static void step_depot(uint32_t now)
 
         case APP_SUB_RECUL_DEGAGEMENT:
             if (app_motion_is_target_reached()) {
-                app_motion_set_mode(APP_MOTION_ROTATE_SCAN);
                 queue_audio(SND_DROP);
                 queue_log("DEPOT_OK");
                 enter_state(APP_STATE_RECHERCHE);
@@ -356,7 +376,7 @@ static void step_depot(uint32_t now)
     }
 }
 
-static void set_neopixel_white(void)
+static void app_io_task(void *arg)
 {
     app_io_set_led_color(255u, 255u, 255u);
     app_io_set_led_mode(APP_IO_LED_MODE_SOLID);
@@ -483,29 +503,32 @@ void app_set_state(app_state_t state)
 
 app_state_t app_get_state(void)
 {
-	taskENTER_CRITICAL();
-	app_state_t st = current_state;
-	taskEXIT_CRITICAL();
-	return st;
-}
-
-void vApplicationStackOverflowHook(TaskHandle_t xTask, char *pcTaskName)
-{
-	(void)xTask;
-	(void)pcTaskName;
-	taskDISABLE_INTERRUPTS();
-	for (;;) {
-	}
-}
-
-void vApplicationMallocFailedHook(void)
-{
-	taskDISABLE_INTERRUPTS();
-	for (;;) {
-	}
+    taskENTER_CRITICAL();
+    app_state_t st = current_state;
+    taskEXIT_CRITICAL();
+    return st;
 }
 
 app_substate_t app_get_substate(void)
 {
-    return current_substate;
+    taskENTER_CRITICAL();
+    app_substate_t sub = current_substate;
+    taskEXIT_CRITICAL();
+    return sub;
+}
+
+void vApplicationStackOverflowHook(TaskHandle_t xTask, char *pcTaskName)
+{
+    (void)xTask;
+    (void)pcTaskName;
+    taskDISABLE_INTERRUPTS();
+    for (;;) {
+    }
+}
+
+void vApplicationMallocFailedHook(void)
+{
+    taskDISABLE_INTERRUPTS();
+    for (;;) {
+    }
 }
