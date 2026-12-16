@@ -62,9 +62,15 @@ bool app_sensors_read_apds_now(app_apds_data_t *out)
     if (!bsp_sensors_apds_is_ready()) {
         return false;
     }
-    bool ok = bsp_sensors_apds_read(&cached_apds);
+    app_apds_data_t tmp;
+    bool ok = bsp_sensors_apds_read(&tmp);
+    if (ok) {
+        taskENTER_CRITICAL();
+        cached_apds = tmp;
+        taskEXIT_CRITICAL();
+    }
     if (out != NULL) {
-        *out = cached_apds;
+        *out = tmp;
     }
     return ok;
 }
@@ -88,8 +94,8 @@ app_color_t app_sensors_classify_color(const app_apds_data_t *data)
     uint16_t b = data->blue;
 
     /* Yellow has high red and green relative to blue */
-    if ((r > (uint16_t)(b * 2u)) && (g > (uint16_t)(b * 2u)) &&
-        ((r > g) ? (r - g) : (g - r)) < (uint16_t)((r + g) / 3u)) {
+    if (((uint32_t)r > (uint32_t)b * 2u) && ((uint32_t)g > (uint32_t)b * 2u) &&
+        ((r > g) ? (r - g) : (g - r)) < (uint16_t)(((uint32_t)r + (uint32_t)g) / 3u)) {
         return APP_COLOR_YELLOW;
     }
 

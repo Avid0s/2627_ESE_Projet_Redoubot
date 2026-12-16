@@ -2,6 +2,8 @@
 #include "bsp.h"
 #include "bsp_motion.h"
 #include "encoder.h"
+#include "FreeRTOS.h"
+#include "task.h"
 #include <math.h>
 #include <stddef.h>
 
@@ -324,13 +326,13 @@ void app_motion_process(void)
 
 void app_motion_set_mode(app_motion_mode_t mode)
 {
+    taskENTER_CRITICAL();
     motion_mode    = mode;
     yaw_reached    = false;
     target_reached = false;
 
     switch (mode) {
         case APP_MOTION_STOP:
-            app_motion_stop(true);
             break;
 
         case APP_MOTION_ROTATE_SCAN:
@@ -375,69 +377,97 @@ void app_motion_set_mode(app_motion_mode_t mode)
         default:
             break;
     }
+    taskEXIT_CRITICAL();
+
+    if (mode == APP_MOTION_STOP) {
+        app_motion_stop(true);
+    }
 }
 
 app_motion_mode_t app_motion_get_mode(void)
 {
-    return motion_mode;
+    taskENTER_CRITICAL();
+    app_motion_mode_t m = motion_mode;
+    taskEXIT_CRITICAL();
+    return m;
 }
 
 void app_motion_set_target_xy(float x_mm, float y_mm)
 {
+    taskENTER_CRITICAL();
     target_x_mm = x_mm;
     target_y_mm = y_mm;
+    taskEXIT_CRITICAL();
 }
 
 void app_motion_set_target_yaw(float yaw_deg)
 {
+    taskENTER_CRITICAL();
     target_yaw_deg = wrap_angle_deg(yaw_deg);
+    taskEXIT_CRITICAL();
 }
 
 void app_motion_feed_tof_mm(int tof_mm)
 {
-    if (motion_mode != APP_MOTION_ALIGN_TOF_MIN) {
-        return;
-    }
-    if (align_phase == ALIGN_SWEEP_LEFT || align_phase == ALIGN_SWEEP_RIGHT) {
+    taskENTER_CRITICAL();
+    if (motion_mode == APP_MOTION_ALIGN_TOF_MIN &&
+        (align_phase == ALIGN_SWEEP_LEFT || align_phase == ALIGN_SWEEP_RIGHT)) {
         if (tof_mm > 0 && tof_mm < align_min_tof) {
             align_min_tof  = tof_mm;
             align_best_yaw = pose_yaw_deg;
         }
     }
+    taskEXIT_CRITICAL();
 }
 
 void app_motion_get_pose(float *x_mm, float *y_mm, float *yaw_deg)
 {
+    taskENTER_CRITICAL();
     if (x_mm != NULL)    { *x_mm    = pose_x_mm;    }
     if (y_mm != NULL)    { *y_mm    = pose_y_mm;    }
     if (yaw_deg != NULL) { *yaw_deg = pose_yaw_deg; }
+    taskEXIT_CRITICAL();
 }
 
 float app_motion_get_scan_angle_deg(void)
 {
-    return scan_accum_deg;
+    taskENTER_CRITICAL();
+    float a = scan_accum_deg;
+    taskEXIT_CRITICAL();
+    return a;
 }
 
 float app_motion_get_yaw_error_deg(void)
 {
-    return wrap_angle_deg(target_yaw_deg - pose_yaw_deg);
+    taskENTER_CRITICAL();
+    float err = wrap_angle_deg(target_yaw_deg - pose_yaw_deg);
+    taskEXIT_CRITICAL();
+    return err;
 }
 
 float app_motion_get_dist_error_mm(void)
 {
+    taskENTER_CRITICAL();
     float dx = target_x_mm - pose_x_mm;
     float dy = target_y_mm - pose_y_mm;
+    taskEXIT_CRITICAL();
     return sqrtf(dx * dx + dy * dy);
 }
 
 bool app_motion_is_yaw_reached(void)
 {
-    return yaw_reached;
+    taskENTER_CRITICAL();
+    bool r = yaw_reached;
+    taskEXIT_CRITICAL();
+    return r;
 }
 
 bool app_motion_is_target_reached(void)
 {
-    return target_reached;
+    taskENTER_CRITICAL();
+    bool r = target_reached;
+    taskEXIT_CRITICAL();
+    return r;
 }
 
 void app_motion_disable_driver(void)

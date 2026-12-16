@@ -39,7 +39,7 @@ typedef enum {
 } app_substate_t;
 
 void           app_init(void);
-void           app_process(void);
+void           app_start(void);
 void           app_set_state(app_state_t state);
 app_state_t    app_get_state(void);
 app_substate_t app_get_substate(void);
