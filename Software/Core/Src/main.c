@@ -25,6 +25,9 @@
 #include "app.h"
 #include <stdio.h>
 #include "driver.h"
+#include "bq25896.h"
+#include "Fuel_Gauge.h"
+#include "bsp_io.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -144,6 +147,90 @@ int main(void)
   MX_TIM15_Init();
   MX_USART1_UART_Init();
   /* USER CODE BEGIN 2 */
+  BQ25896_Status_t charger = {0};
+  BQ27220_Data_t   gauge   = {0};
+
+  HAL_GPIO_WritePin(GPIO_OTG_EN_GPIO_Port, GPIO_OTG_EN_Pin, GPIO_PIN_RESET);
+  HAL_StatusTypeDef bms_st = BQ25896_Init(&hi2c1, &charger, 512U);
+  if (charger.is_present)
+  {
+    (void)BQ25896_SetOtgEnable(&hi2c1, false);
+    HAL_Delay(150);
+    (void)BQ25896_Update(&hi2c1, &charger);
+    if (!charger.vbus_connected)
+    {
+      HAL_GPIO_WritePin(GPIO_OTG_EN_GPIO_Port, GPIO_OTG_EN_Pin, GPIO_PIN_SET);
+      (void)BQ25896_SetOtgEnable(&hi2c1, true);
+      (void)BQ25896_Update(&hi2c1, &charger);
+    }
+  }
+
+  I2C_HandleTypeDef *fg_i2c = &hi2c1;
+  HAL_StatusTypeDef fg_st = BQ27220_Init(fg_i2c, &gauge, 1000U);
+  if (!gauge.is_present)
+  {
+    fg_i2c = &hi2c3;
+    fg_st  = BQ27220_Init(fg_i2c, &gauge, 1000U);
+  }
+
+  bsp_io_neo_clear();
+
+  printf("\r\n=== Battery Test Init ===\r\n");
+  printf("[BMS]   Init: %s (present=%d)\r\n", (bms_st == HAL_OK) ? "OK" : "ERR", charger.is_present);
+  printf("[GAUGE] Init: %s (present=%d, bus=%s)\r\n",
+         (fg_st == HAL_OK) ? "OK" : "ERR",
+         gauge.is_present,
+         gauge.is_present ? ((fg_i2c == &hi2c1) ? "I2C1" : "I2C3") : "none");
+
+  while (1)
+  {
+    if (charger.is_present)
+    {
+      (void)BQ25896_Update(&hi2c1, &charger);
+      if (!charger.vbus_connected && !charger.otg_active)
+      {
+        HAL_GPIO_WritePin(GPIO_OTG_EN_GPIO_Port, GPIO_OTG_EN_Pin, GPIO_PIN_SET);
+        (void)BQ25896_SetOtgEnable(&hi2c1, true);
+        (void)BQ25896_Update(&hi2c1, &charger);
+      }
+      else if (charger.vbus_connected && charger.otg_active)
+      {
+        HAL_GPIO_WritePin(GPIO_OTG_EN_GPIO_Port, GPIO_OTG_EN_Pin, GPIO_PIN_RESET);
+        (void)BQ25896_SetOtgEnable(&hi2c1, false);
+        (void)BQ25896_Update(&hi2c1, &charger);
+      }
+    }
+    if (gauge.is_present)
+    {
+      (void)BQ27220_Update(fg_i2c, &gauge);
+    }
+
+    printf("[BMS]   OK=%d | USB=%d | OTG=%d | VBUS=%umV | VBAT=%umV | State=%d | Fault=0x%02X\r\n",
+           charger.is_present, charger.vbus_connected, charger.otg_active,
+           charger.vbus_mv, charger.vbat_mv, charger.charge_state, charger.fault_reg);
+
+    printf("[GAUGE] OK=%d | V=%umV | I=%dmA | SOC=%u%% | Rem=%umAh | FCC=%umAh | T=%dC\r\n\r\n",
+           gauge.is_present, gauge.voltage_mv, gauge.current_ma,
+           gauge.soc_percent, gauge.remaining_cap_mah, gauge.full_charge_cap_mah,
+           (int)gauge.temp_celsius);
+
+    if (charger.vbus_connected)
+    {
+      bsp_io_neo_set_all(60u, 60u, 60u); /* White: USB=1 */
+    }
+    else if (charger.otg_active)
+    {
+      bsp_io_neo_set_all(60u, 60u, 60u);   /* Green: OTG=1 */
+    }
+    else
+    {
+      bsp_io_neo_set_all(0u, 0u, 0u);
+    }
+    (void)bsp_io_neo_show();
+
+    HAL_Delay(1000);
+  }
+
   app_init();
   app_start();
   /* USER CODE END 2 */
