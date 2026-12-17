@@ -32,6 +32,30 @@ typedef struct {
 
 typedef float (*HeadingFn)(void);
 
+typedef enum {
+	SCAN_STEP_RUNNING = 0,
+	SCAN_STEP_DONE    = 1,
+	SCAN_STEP_TIMEOUT = -1,
+	SCAN_STEP_ERROR   = -2
+} ScanStepStatus;
+
+typedef struct {
+	ScanPoint *pts;
+	int        max_pts;
+	int        n;
+	float      sweep_deg;
+	float      start_heading_deg;
+	float      prev_heading_deg;
+	float      sample_start_heading_deg;
+	float      rel_angle_deg;
+	uint32_t   t0_ms;
+	uint32_t   timeout_ms;
+	uint32_t   sample_t0_ms;
+	uint8_t    measuring;
+	uint8_t    consec_errors;
+	uint8_t    active;
+} ScanContext;
+
 //
 // Take up to maxPts samples until the robot has turned sweep_deg or timeout_ms elapsed.
 // The caller is responsible for turning the robot. Returns the number of points stored.
@@ -39,6 +63,15 @@ typedef float (*HeadingFn)(void);
 // most of the smear caused by the ~20-33 ms measurement time.
 //
 int scanRun(ScanPoint *pts, int maxPts, float sweep_deg, HeadingFn heading, uint32_t timeout_ms);
+
+//
+// Non-blocking scan API (safe for superloop and RTOS tasks):
+//   1. Call scanStart() with a ScanContext and caller-owned point buffer.
+//   2. Repeatedly call scanStep() with current IMU heading and tick (ms) until != SCAN_STEP_RUNNING.
+//
+void           scanStart(ScanContext *ctx, ScanPoint *pts, int maxPts, float sweep_deg,
+                         float initial_heading_deg, uint32_t timeout_ms, uint32_t now_ms);
+ScanStepStatus scanStep(ScanContext *ctx, float current_heading_deg, uint32_t now_ms);
 
 //
 // Split a scan into objects.
@@ -49,6 +82,15 @@ int scanRun(ScanPoint *pts, int maxPts, float sweep_deg, HeadingFn heading, uint
 //
 int scanFindObjects(const ScanPoint *pts, int n, ScanObject *out, int maxObj,
 		int max_range_mm, int jump_mm, int min_pts);
+
+//
+// Find the clearest relative bearing (deg from scan start) for exploration.
+// Prefers the centre of the longest contiguous clear corridor (>= clear_dist_mm),
+// falling back to the angle with the largest local minimum distance.
+// Returns 1 if a valid angle was found, 0 if no valid points exist.
+//
+int scanFindOpenAngle(const ScanPoint *pts, int n, int clear_dist_mm,
+                      float *out_angle_deg, int *out_dist_mm);
 
 #ifdef __cplusplus
 }

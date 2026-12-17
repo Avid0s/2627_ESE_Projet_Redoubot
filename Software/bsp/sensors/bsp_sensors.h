@@ -30,6 +30,14 @@ typedef struct {
     float (*heading_deg)(void);
 } bsp_scan_hooks_t;
 
+typedef enum {
+    BSP_SCAN_IDLE = 0,
+    BSP_SCAN_RUNNING,
+    BSP_SCAN_DONE,
+    BSP_SCAN_TIMEOUT,
+    BSP_SCAN_ERROR
+} bsp_scan_state_t;
+
 bool bsp_sensors_init(void);
 void bsp_sensors_process(void);
 
@@ -48,5 +56,25 @@ int  bsp_sensors_tof_scan(const bsp_scan_hooks_t *hooks,
                           int jump_mm,
                           int min_pts,
                           uint32_t timeout_ms);
+
+/* Non-blocking VL53L0X scan API */
+bool             bsp_sensors_tof_scan_start(float initial_heading_deg,
+                                            float sweep_deg,
+                                            uint32_t timeout_ms);
+bsp_scan_state_t bsp_sensors_tof_scan_step(float current_heading_deg);
+void             bsp_sensors_tof_scan_abort(void);
+bool             bsp_sensors_tof_scan_is_active(void);
+bsp_scan_state_t bsp_sensors_tof_scan_get_state(void);
+int              bsp_sensors_tof_scan_extract(bsp_scan_object_t *objs,
+                                              int max_obj,
+                                              int max_range_mm,
+                                              int jump_mm,
+                                              int min_pts);
+bool             bsp_sensors_tof_scan_find_open_angle(int clear_dist_mm,
+                                                      float *out_angle_deg,
+                                                      int *out_dist_mm);
+float            bsp_sensors_tof_scan_get_start_heading_deg(void);
+float            bsp_sensors_tof_scan_get_progress_deg(void);
+int              bsp_sensors_tof_scan_get_sample_count(void);
 
 #endif /* BSP_SENSORS_H */

@@ -35,6 +35,14 @@ int tofInit(I2C_HandleTypeDef *hi2c, int bLongRange);
 //
 int tofReadDistance(void);
 
+//
+// Non-blocking single-shot measurement API:
+//   1. Call tofStartMeasurement() to trigger one ranging cycle (returns 1 on OK, 0 on I2C error).
+//   2. Poll tofTryReadDistance(&mm) until it returns 1 (ready), 0 (still busy), or -1 (I2C error).
+//
+int tofStartMeasurement(void);
+int tofTryReadDistance(int *dist_mm);
+
 // Model / revision register. The VL53L0X answers model = 0xEE.
 int tofGetModel(int *model, int *revision);
 
