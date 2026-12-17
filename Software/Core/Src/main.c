@@ -23,7 +23,7 @@
 /* USER CODE BEGIN Includes */
 #include "app.h"
 #include <stdio.h>
-#include "hm10_test.h"
+#include "bluetooth.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -215,19 +215,19 @@ int main(void)
   MX_USART1_UART_Init();
   /* USER CODE BEGIN 2 */
 	HAL_Delay(500);
-//	if (HM10_RunDiagnostic(&huart2)) {
-//		/* Success: HM-10 replied "OK" and renamed itself to "STM32_BLE".
-//           Open a BLE app (like LightBlue or nRF Connect) on your phone,
-//           connect to "STM32_BLE", and send a message to see it echoed back. */
-//		HM10_EchoLoop(&huart2);
-//	} else {
-//		/* Failed: Check 9600 baud rate, TX/RX wiring, or make sure the HM-10
-//           LED is blinking (not already paired/solid). */
-//		while (1) {
-//			/* Set a debugger breakpoint here to catch initialization failure */
-//			HAL_Delay(500);
-//		}
-//	}
+  if (HM10_RunDiagnostic(&huart2)) {
+  	/* Success: HM-10 replied "OK" and renamed itself to "STM32_BLE".
+           Open a BLE app (like LightBlue or nRF Connect) on your phone,
+           connect to "STM32_BLE", and send a message to see it echoed back. */
+  	printf("[HM10] diagnostic OK\r\n");
+  } else {
+  	/* Failed: Check 9600 baud rate, TX/RX wiring, or make sure the HM-10
+           LED is blinking (not already paired/solid). */
+  	while (1) {
+  		/* Set a debugger breakpoint here to catch initialization failure */
+  		HAL_Delay(500);
+  	}
+  }
 	app_init();
 	HAL_Delay(500);
 	//run_power_test_blocking();
@@ -238,6 +238,7 @@ int main(void)
   /* USER CODE BEGIN WHILE */
 	while (1)
 	{
+		HM10_Reception(&huart2);
 		app_process();
     /* USER CODE END WHILE */
 

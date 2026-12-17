@@ -56,6 +56,8 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     Lowlevel/bq25896/bq25896.c
     Lowlevel/fuel_gauge/Fuel_Gauge.c
     Lowlevel/dfplayer/dfplayer.c
+    Lowlevel/bluetooth/bluetooth.c
+    Lowlevel/bluetooth/terminal.c
     bsp/bsp.c
     bsp/IO/bsp_io.c
     bsp/motion/bsp_motion.c
@@ -67,7 +69,6 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     app/app_power/app_power.c
     app/app_sensors/app_sensors.c
     app/app_test/app_test.c
-    Core/Src/hm10_test.c
 )
 
 # Add include paths
@@ -83,6 +84,7 @@ target_include_directories(${CMAKE_PROJECT_NAME} PRIVATE
     Lowlevel/bq25896/
     Lowlevel/fuel_gauge/
     Lowlevel/dfplayer/
+    Lowlevel/bluetooth/
     bsp/
     bsp/IO/
     bsp/motion/
