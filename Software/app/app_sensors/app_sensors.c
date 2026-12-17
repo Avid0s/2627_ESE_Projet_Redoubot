@@ -25,6 +25,17 @@ void app_sensors_init(void)
 
 void app_sensors_process(void)
 {
+    /* Step any active non-blocking ToF scan at the full Sensors task rate */
+    if (bsp_sensors_tof_scan_is_active()) {
+        taskENTER_CRITICAL();
+        float (*heading_fn)(void) = scan_hooks.heading_deg;
+        taskEXIT_CRITICAL();
+
+        if (heading_fn != NULL) {
+            bsp_sensors_tof_scan_step(heading_fn());
+        }
+    }
+
     uint32_t now = bsp_get_tick();
     if ((now - last_poll_ms) < APP_SENSORS_POLL_PERIOD_MS) {
         return;
@@ -39,12 +50,19 @@ void app_sensors_process(void)
             taskEXIT_CRITICAL();
         }
     }
-    if (bsp_sensors_tof_is_ready()) {
+    if (bsp_sensors_tof_is_ready() && !bsp_sensors_tof_scan_is_active()) {
         int dist = bsp_sensors_tof_read_mm();
-        taskENTER_CRITICAL();
-        cached_tof_mm = dist;
-        taskEXIT_CRITICAL();
+        if (!bsp_sensors_tof_scan_is_active()) {
+            taskENTER_CRITICAL();
+            cached_tof_mm = dist;
+            taskEXIT_CRITICAL();
+        }
     }
+}
+
+bool app_sensors_is_tof_ready(void)
+{
+    return bsp_sensors_tof_is_ready();
 }
 
 void app_sensors_get_apds(app_apds_data_t *out)
@@ -75,16 +93,33 @@ int app_sensors_get_distance_mm(void)
 int app_sensors_read_distance_now_mm(void)
 {
     int dist = bsp_sensors_tof_read_mm();
-    taskENTER_CRITICAL();
-    cached_tof_mm = dist;
-    taskEXIT_CRITICAL();
+    if (!bsp_sensors_tof_scan_is_active()) {
+        taskENTER_CRITICAL();
+        cached_tof_mm = dist;
+        taskEXIT_CRITICAL();
+    }
     return dist;
 }
 
 void app_sensors_set_scan_hooks(const app_scan_hooks_t *hooks)
 {
     if (hooks != NULL) {
+        taskENTER_CRITICAL();
         scan_hooks = *hooks;
+        taskEXIT_CRITICAL();
+    }
+}
+
+static void app_sensors_sort_objects(app_scan_object_t *objs, int k)
+{
+    for (int i = 1; i < k; i++) {
+        app_scan_object_t t = objs[i];
+        int j = i - 1;
+        while (j >= 0 && objs[j].dist_mm > t.dist_mm) {
+            objs[j + 1] = objs[j];
+            j--;
+        }
+        objs[j + 1] = t;
     }
 }
 
@@ -102,16 +137,7 @@ int app_sensors_scan(app_scan_object_t *objs, int max_obj)
         return k;
     }
 
-    /* Sort nearest first */
-    for (int i = 1; i < k; i++) {
-        app_scan_object_t t = objs[i];
-        int j = i - 1;
-        while (j >= 0 && objs[j].dist_mm > t.dist_mm) {
-            objs[j + 1] = objs[j];
-            j--;
-        }
-        objs[j + 1] = t;
-    }
+    app_sensors_sort_objects(objs, k);
     return k;
 }
 
@@ -127,4 +153,69 @@ bool app_sensors_find_nearest(app_scan_object_t *obj)
     }
     *obj = list[0];
     return true;
+}
+
+bool app_sensors_scan_start(float initial_heading_deg)
+{
+    taskENTER_CRITICAL();
+    float (*heading_fn)(void) = scan_hooks.heading_deg;
+    taskEXIT_CRITICAL();
+
+    if (heading_fn == NULL) {
+        return false;
+    }
+
+    return bsp_sensors_tof_scan_start(initial_heading_deg,
+                                      APP_SCAN_SWEEP_DEG,
+                                      APP_SCAN_TIMEOUT_MS);
+}
+
+void app_sensors_scan_abort(void)
+{
+    bsp_sensors_tof_scan_abort();
+}
+
+bool app_sensors_scan_is_active(void)
+{
+    return bsp_sensors_tof_scan_is_active();
+}
+
+app_scan_state_t app_sensors_scan_get_state(void)
+{
+    return bsp_sensors_tof_scan_get_state();
+}
+
+int app_sensors_scan_get_objects(app_scan_object_t *objs, int max_obj)
+{
+    int k = bsp_sensors_tof_scan_extract(objs,
+                                         max_obj,
+                                         APP_OBJ_MAX_RANGE_MM,
+                                         APP_OBJ_JUMP_MM,
+                                         APP_OBJ_MIN_PTS);
+    if (k > 1) {
+        app_sensors_sort_objects(objs, k);
+    }
+    return k;
+}
+
+bool app_sensors_scan_find_open_angle(int clear_dist_mm,
+                                      float *out_angle_deg,
+                                      int *out_dist_mm)
+{
+    return bsp_sensors_tof_scan_find_open_angle(clear_dist_mm, out_angle_deg, out_dist_mm);
+}
+
+float app_sensors_scan_get_start_heading_deg(void)
+{
+    return bsp_sensors_tof_scan_get_start_heading_deg();
+}
+
+float app_sensors_scan_get_progress_deg(void)
+{
+    return bsp_sensors_tof_scan_get_progress_deg();
+}
+
+int app_sensors_scan_get_sample_count(void)
+{
+    return bsp_sensors_tof_scan_get_sample_count();
 }

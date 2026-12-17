@@ -777,8 +777,13 @@ int tofReadDistance(void)
 {
 	int iTimeout;
 
+	if (g_hi2c == NULL) {
+		return -1;
+	}
+
 	g_i2c_err = 0;
 
+	writeReg(SYSTEM_INTERRUPT_CLEAR, 0x01);
 	writeReg(0x80, 0x01);
 	writeReg(0xFF, 0x01);
 	writeReg(0x00, 0x00);
@@ -804,6 +809,64 @@ int tofReadDistance(void)
 	return readRangeContinuousMillimeters();
 
 } /* tofReadDistance() */
+
+int tofStartMeasurement(void)
+{
+	if (g_hi2c == NULL) {
+		return 0;
+	}
+
+	g_i2c_err = 0;
+
+	writeReg(SYSTEM_INTERRUPT_CLEAR, 0x01);
+	writeReg(0x80, 0x01);
+	writeReg(0xFF, 0x01);
+	writeReg(0x00, 0x00);
+	writeReg(0x91, stop_variable);
+	writeReg(0x00, 0x01);
+	writeReg(0xFF, 0x00);
+	writeReg(0x80, 0x00);
+
+	writeReg(SYSRANGE_START, 0x01);
+
+	return !g_i2c_err;
+} /* tofStartMeasurement() */
+
+int tofTryReadDistance(int *dist_mm)
+{
+	if (g_hi2c == NULL || dist_mm == NULL) {
+		return -1;
+	}
+
+	g_i2c_err = 0;
+
+	if (readReg(SYSRANGE_START) & 0x01) {
+		return g_i2c_err ? -1 : 0;
+	}
+	if (g_i2c_err) {
+		return -1;
+	}
+
+	if ((readReg(RESULT_INTERRUPT_STATUS) & 0x07) == 0) {
+		return g_i2c_err ? -1 : 0;
+	}
+	if (g_i2c_err) {
+		return -1;
+	}
+
+	int range = readReg16(RESULT_RANGE_STATUS + 10);
+	if (g_i2c_err) {
+		return -1;
+	}
+
+	writeReg(SYSTEM_INTERRUPT_CLEAR, 0x01);
+	if (g_i2c_err) {
+		return -1;
+	}
+
+	*dist_mm = range;
+	return 1;
+} /* tofTryReadDistance() */
 
 int tofGetModel(int *model, int *revision)
 {

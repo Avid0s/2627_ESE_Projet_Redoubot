@@ -5,8 +5,11 @@
  *      Author: geoff
  */
 #include "tof_scan.h"
+#include <stddef.h>
 
-#define DEG2RAD 0.01745329252f
+#define DEG2RAD                0.01745329252f
+#define SCAN_SAMPLE_TIMEOUT_MS 250u
+#define SCAN_MAX_CONSEC_ERRORS 5u
 
 // wrap an angle difference to (-180, 180]
 static float wrap180(float a)
@@ -14,6 +17,112 @@ static float wrap180(float a)
 	while (a > 180.0f)  a -= 360.0f;
 	while (a <= -180.0f) a += 360.0f;
 	return a;
+}
+
+void scanStart(ScanContext *ctx, ScanPoint *pts, int maxPts, float sweep_deg,
+               float initial_heading_deg, uint32_t timeout_ms, uint32_t now_ms)
+{
+	if (ctx == NULL) {
+		return;
+	}
+	ctx->pts                      = pts;
+	ctx->max_pts                  = maxPts;
+	ctx->n                        = 0;
+	ctx->sweep_deg                = sweep_deg;
+	ctx->start_heading_deg        = initial_heading_deg;
+	ctx->prev_heading_deg         = initial_heading_deg;
+	ctx->sample_start_heading_deg = initial_heading_deg;
+	ctx->rel_angle_deg            = 0.0f;
+	ctx->t0_ms                    = now_ms;
+	ctx->timeout_ms               = timeout_ms;
+	ctx->sample_t0_ms             = now_ms;
+	ctx->measuring                = 0u;
+	ctx->consec_errors            = 0u;
+	ctx->active                   = (pts != NULL && maxPts > 0) ? 1u : 0u;
+}
+
+ScanStepStatus scanStep(ScanContext *ctx, float current_heading_deg, uint32_t now_ms)
+{
+	if (ctx == NULL || !ctx->active || ctx->pts == NULL || ctx->max_pts <= 0) {
+		return SCAN_STEP_ERROR;
+	}
+
+	if ((now_ms - ctx->t0_ms) >= ctx->timeout_ms) {
+		ctx->active = 0u;
+		return SCAN_STEP_TIMEOUT;
+	}
+
+	if (!ctx->measuring) {
+		ctx->sample_start_heading_deg = current_heading_deg;
+		ctx->sample_t0_ms             = now_ms;
+		if (!tofStartMeasurement()) {
+			ctx->consec_errors++;
+			if (ctx->consec_errors >= SCAN_MAX_CONSEC_ERRORS) {
+				ctx->active = 0u;
+				return SCAN_STEP_ERROR;
+			}
+			return SCAN_STEP_RUNNING;
+		}
+		ctx->measuring = 1u;
+		return SCAN_STEP_RUNNING;
+	}
+
+	int d = -1;
+	int st = tofTryReadDistance(&d);
+	if (st == 0) {
+		if ((now_ms - ctx->sample_t0_ms) >= SCAN_SAMPLE_TIMEOUT_MS) {
+			/* Per-sample timeout: restart next measurement */
+			ctx->measuring = 0u;
+			ctx->consec_errors++;
+			if (ctx->consec_errors >= SCAN_MAX_CONSEC_ERRORS) {
+				ctx->active = 0u;
+				return SCAN_STEP_ERROR;
+			}
+		}
+		return SCAN_STEP_RUNNING;
+	}
+
+	ctx->measuring = 0u;
+	if (st < 0) {
+		ctx->consec_errors++;
+		if (ctx->consec_errors >= SCAN_MAX_CONSEC_ERRORS) {
+			ctx->active = 0u;
+			return SCAN_STEP_ERROR;
+		}
+		return SCAN_STEP_RUNNING;
+	}
+
+	ctx->consec_errors = 0u;
+
+	float ha   = ctx->sample_start_heading_deg;
+	float hb   = current_heading_deg;
+	float hmid = ha + wrap180(hb - ha) * 0.5f;
+	ctx->rel_angle_deg += wrap180(hmid - ctx->prev_heading_deg);
+	ctx->prev_heading_deg = hmid;
+
+	if (fabsf(ctx->rel_angle_deg) >= ctx->sweep_deg) {
+		ctx->active = 0u;
+		return SCAN_STEP_DONE;
+	}
+
+	ctx->pts[ctx->n].angle_deg = ctx->rel_angle_deg;
+	ctx->pts[ctx->n].dist_mm   = (int16_t)(d > 32000 ? 32000 : d);
+	ctx->pts[ctx->n].t_ms      = now_ms;
+	ctx->n++;
+
+	if (ctx->n >= ctx->max_pts) {
+		ctx->active = 0u;
+		return SCAN_STEP_DONE;
+	}
+
+	/* Immediately trigger next ranging cycle to minimize dead time */
+	ctx->sample_start_heading_deg = current_heading_deg;
+	ctx->sample_t0_ms             = now_ms;
+	if (tofStartMeasurement()) {
+		ctx->measuring = 1u;
+	}
+
+	return SCAN_STEP_RUNNING;
 }
 
 int scanRun(ScanPoint *pts, int maxPts, float sweep_deg, HeadingFn heading, uint32_t timeout_ms)
@@ -86,4 +195,89 @@ int scanFindObjects(const ScanPoint *pts, int n, ScanObject *out, int maxObj,
 		if (ok && start < 0) start = i;
 	}
 	return k;
+}
+
+int scanFindOpenAngle(const ScanPoint *pts, int n, int clear_dist_mm,
+                      float *out_angle_deg, int *out_dist_mm)
+{
+	if (pts == NULL || n <= 0 || out_angle_deg == NULL) {
+		return 0;
+	}
+
+	/* Pass 1: find the longest contiguous run of clear points (>= clear_dist_mm).
+	 * For full ~360-degree sweeps, wrap across the seam so corridors spanning 0/360 deg stay intact. */
+	int is_full_circle = (n >= 4) && (fabsf(pts[n - 1].angle_deg - pts[0].angle_deg) >= 330.0f);
+	int limit          = is_full_circle ? (2 * n) : n;
+	int best_start     = -1;
+	int best_len       = 0;
+	int cur_start      = -1;
+
+	for (int i = 0; i <= limit; i++) {
+		int idx      = (i < limit) ? (i % n) : 0;
+		int is_clear = (i < limit) && (pts[idx].dist_mm > 0) && (pts[idx].dist_mm >= clear_dist_mm);
+		if (is_clear) {
+			if (cur_start < 0 && i < n) {
+				cur_start = i;
+			}
+		} else if (cur_start >= 0) {
+			int len = i - cur_start;
+			if (len > n) {
+				len = n;
+			}
+			if (len > best_len) {
+				best_len   = len;
+				best_start = cur_start;
+			}
+			cur_start = -1;
+		}
+	}
+
+	if (best_len >= 2 && best_start >= 0) {
+		int mid = (best_start + (best_len / 2)) % n;
+		*out_angle_deg = pts[mid].angle_deg;
+		if (out_dist_mm != NULL) {
+			*out_dist_mm = pts[mid].dist_mm;
+		}
+		return 1;
+	}
+
+	/* Pass 2: fallback — angle with largest 3-sample local minimum distance */
+	int   best_idx  = -1;
+	int   best_dist = -1;
+
+	for (int i = 0; i < n; i++) {
+		if (pts[i].dist_mm <= 0) {
+			continue;
+		}
+		int d_min = pts[i].dist_mm;
+		if (d_min > TOF_NO_TARGET_MM) {
+			d_min = TOF_NO_TARGET_MM;
+		}
+		if (i > 0 && pts[i - 1].dist_mm > 0) {
+			int d_prev = (pts[i - 1].dist_mm > TOF_NO_TARGET_MM) ? TOF_NO_TARGET_MM : pts[i - 1].dist_mm;
+			if (d_prev < d_min) {
+				d_min = d_prev;
+			}
+		}
+		if ((i + 1) < n && pts[i + 1].dist_mm > 0) {
+			int d_next = (pts[i + 1].dist_mm > TOF_NO_TARGET_MM) ? TOF_NO_TARGET_MM : pts[i + 1].dist_mm;
+			if (d_next < d_min) {
+				d_min = d_next;
+			}
+		}
+		if (d_min > best_dist) {
+			best_dist = d_min;
+			best_idx  = i;
+		}
+	}
+
+	if (best_idx < 0) {
+		return 0;
+	}
+
+	*out_angle_deg = pts[best_idx].angle_deg;
+	if (out_dist_mm != NULL) {
+		*out_dist_mm = best_dist;
+	}
+	return 1;
 }

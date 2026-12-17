@@ -26,7 +26,7 @@
 
 #define APP_PERIOD_IO_MS            10u
 #define APP_PERIOD_MOTION_MS        10u
-#define APP_PERIOD_SENSORS_MS       50u
+#define APP_PERIOD_SENSORS_MS       10u /* Low-latency stepping for non-blocking ToF scans; idle polling stays 150 ms */
 #define APP_PERIOD_POWER_MS         200u
 #define APP_PERIOD_MAIN_MS          50u
 
