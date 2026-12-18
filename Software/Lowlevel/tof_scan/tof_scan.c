@@ -155,10 +155,10 @@ static int valid(const ScanPoint *p, int max_range_mm)
 	return p->dist_mm > 0 && p->dist_mm < TOF_NO_TARGET_MM && p->dist_mm <= max_range_mm;
 }
 
-static int finish(const ScanPoint *pts, int a, int b, ScanObject *o)
+static int finish_range(const ScanPoint *pts, int a, int b, ScanObject *o)
 {
 	// segment = samples a..b inclusive
-	float sumA = 0, sumD = 0, minD = 1e9f;
+	float sumA = 0.0f, sumD = 0.0f, minD = 1e9f;
 	int cnt = b - a + 1;
 	for (int i = a; i <= b; i++) {
 		sumA += pts[i].angle_deg;
@@ -167,6 +167,41 @@ static int finish(const ScanPoint *pts, int a, int b, ScanObject *o)
 	}
 	float meanA = sumA / cnt, meanD = sumD / cnt;
 	float extent = fabsf(pts[b].angle_deg - pts[a].angle_deg);
+	if (extent > 170.0f) extent = 170.0f;
+	o->angle_deg = meanA;
+	o->dist_mm   = minD;
+	o->width_mm  = 2.0f * meanD * tanf(0.5f * extent * DEG2RAD);
+	o->x_mm      = meanD * cosf(meanA * DEG2RAD);
+	o->y_mm      = meanD * sinf(meanA * DEG2RAD);
+	o->n_points  = cnt;
+	return 1;
+}
+
+static int finish_seam(const ScanPoint *pts, int n, int last_start, int first_end,
+                       float tail_shift_deg, ScanObject *o)
+{
+	/* Merged segment across 0/360 seam: tail [last_start..n-1] (shifted near 0) + head [0..first_end] */
+	float sumA = 0.0f, sumD = 0.0f, minD = 1e9f;
+	int cnt = (n - last_start) + (first_end + 1);
+
+	for (int i = last_start; i < n; i++) {
+		sumA += pts[i].angle_deg + tail_shift_deg;
+		sumD += pts[i].dist_mm;
+		if (pts[i].dist_mm < minD) minD = pts[i].dist_mm;
+	}
+	for (int i = 0; i <= first_end; i++) {
+		sumA += pts[i].angle_deg;
+		sumD += pts[i].dist_mm;
+		if (pts[i].dist_mm < minD) minD = pts[i].dist_mm;
+	}
+
+	float meanA  = wrap180(sumA / cnt);
+	float meanD  = sumD / cnt;
+	float a0     = pts[last_start].angle_deg + tail_shift_deg;
+	float a1     = pts[first_end].angle_deg;
+	float extent = fabsf(a1 - a0);
+	if (extent > 170.0f) extent = 170.0f;
+
 	o->angle_deg = meanA;
 	o->dist_mm   = minD;
 	o->width_mm  = 2.0f * meanD * tanf(0.5f * extent * DEG2RAD);
@@ -179,9 +214,54 @@ static int finish(const ScanPoint *pts, int a, int b, ScanObject *o)
 int scanFindObjects(const ScanPoint *pts, int n, ScanObject *out, int maxObj,
 		int max_range_mm, int jump_mm, int min_pts)
 {
-	int k = 0, start = -1;
-	for (int i = 0; i <= n && k < maxObj; i++) {
-		int ok = (i < n) && valid(&pts[i], max_range_mm);
+	if (pts == NULL || n <= 0 || out == NULL || maxObj <= 0) {
+		return 0;
+	}
+
+	int k = 0;
+	int i_begin = 0;
+	int i_end = n;
+
+	/* On full ~360-degree sweeps, merge an object straddling the 0/360 seam */
+	float total_span = pts[n - 1].angle_deg - pts[0].angle_deg;
+	int is_full_circle = (n >= 4) && (fabsf(total_span) >= 330.0f);
+	if (is_full_circle && valid(&pts[0], max_range_mm) && valid(&pts[n - 1], max_range_mm)) {
+		int dd_seam = pts[0].dist_mm - pts[n - 1].dist_mm;
+		if (dd_seam < 0) dd_seam = -dd_seam;
+
+		if (dd_seam <= jump_mm) {
+			int first_end = 0;
+			while ((first_end + 1) < n && valid(&pts[first_end + 1], max_range_mm)) {
+				int dd = pts[first_end + 1].dist_mm - pts[first_end].dist_mm;
+				if (dd < 0) dd = -dd;
+				if (dd > jump_mm) break;
+				first_end++;
+			}
+
+			/* Only merge across seam if the scan is not one single unbroken ring */
+			if (first_end < (n - 1)) {
+				int last_start = n - 1;
+				while (last_start > (first_end + 1) && valid(&pts[last_start - 1], max_range_mm)) {
+					int dd = pts[last_start].dist_mm - pts[last_start - 1].dist_mm;
+					if (dd < 0) dd = -dd;
+					if (dd > jump_mm) break;
+					last_start--;
+				}
+
+				int seam_cnt = (n - last_start) + (first_end + 1);
+				if (seam_cnt >= min_pts && k < maxObj) {
+					float tail_shift = (total_span >= 0.0f) ? -360.0f : 360.0f;
+					k += finish_seam(pts, n, last_start, first_end, tail_shift, &out[k]);
+				}
+				i_begin = first_end + 1;
+				i_end   = last_start;
+			}
+		}
+	}
+
+	int start = -1;
+	for (int i = i_begin; i <= i_end && k < maxObj; i++) {
+		int ok = (i < i_end) && valid(&pts[i], max_range_mm);
 		int brk = 0;
 		if (ok && start >= 0) {
 			int dd = pts[i].dist_mm - pts[i - 1].dist_mm;
@@ -189,7 +269,7 @@ int scanFindObjects(const ScanPoint *pts, int n, ScanObject *out, int maxObj,
 			brk = (dd > jump_mm);
 		}
 		if (start >= 0 && (!ok || brk)) {
-			if (i - start >= min_pts) k += finish(pts, start, i - 1, &out[k]);
+			if (i - start >= min_pts) k += finish_range(pts, start, i - 1, &out[k]);
 			start = -1;
 		}
 		if (ok && start < 0) start = i;
@@ -233,6 +313,14 @@ int scanFindOpenAngle(const ScanPoint *pts, int n, int clear_dist_mm,
 	}
 
 	if (best_len >= 2 && best_start >= 0) {
+		if (is_full_circle && best_len == n) {
+			/* Every direction is clear: prefer straight ahead instead of turning 180 deg */
+			*out_angle_deg = 0.0f;
+			if (out_dist_mm != NULL) {
+				*out_dist_mm = pts[0].dist_mm;
+			}
+			return 1;
+		}
 		int mid = (best_start + (best_len / 2)) % n;
 		*out_angle_deg = pts[mid].angle_deg;
 		if (out_dist_mm != NULL) {

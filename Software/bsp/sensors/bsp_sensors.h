@@ -76,5 +76,6 @@ bool             bsp_sensors_tof_scan_find_open_angle(int clear_dist_mm,
 float            bsp_sensors_tof_scan_get_start_heading_deg(void);
 float            bsp_sensors_tof_scan_get_progress_deg(void);
 int              bsp_sensors_tof_scan_get_sample_count(void);
+int              bsp_sensors_tof_scan_get_last_dist_mm(void);
 
 #endif /* BSP_SENSORS_H */

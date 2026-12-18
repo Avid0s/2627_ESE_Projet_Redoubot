@@ -17,7 +17,7 @@ void tof_delay_ms(uint32_t ms) { bsp_delay_ms(ms); }
 
 #define BSP_TOF_LONG_RANGE   0
 #define BSP_TOF_BUDGET_US    20000u
-#define BSP_SCAN_MAX_PTS     200
+#define BSP_SCAN_MAX_PTS     280
 
 static bool                      apds_ready = false;
 static bool                      tof_ready  = false;
@@ -330,4 +330,14 @@ int bsp_sensors_tof_scan_get_sample_count(void)
     int n = scan_ctx.n;
     bsp_tof_unlock();
     return n;
+}
+
+int bsp_sensors_tof_scan_get_last_dist_mm(void)
+{
+    if (!bsp_tof_lock(20u)) {
+        return -1;
+    }
+    int dist = (scan_ctx.n > 0) ? (int)scan_buf[scan_ctx.n - 1].dist_mm : -1;
+    bsp_tof_unlock();
+    return dist;
 }
