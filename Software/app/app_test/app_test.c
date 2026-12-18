@@ -46,6 +46,11 @@ static void scan_test_print_results(app_scan_state_t final_state, uint32_t elaps
     app_scan_object_t objs[8];
     int n_obj = app_sensors_scan_get_objects(objs, 8);
 
+    app_scan_object_t target = {0};
+    bool has_target = app_sensors_scan_find_target(APP_CAN_MIN_WIDTH_MM,
+                                                   APP_CAN_MAX_WIDTH_MM,
+                                                   &target);
+
     float open_angle_deg = 0.0f;
     int   open_dist_mm   = 0;
     bool  has_open = app_sensors_scan_find_open_angle(APP_TEST_SCAN_CLEAR_DIST_MM,
@@ -73,6 +78,18 @@ static void scan_test_print_results(app_scan_state_t final_state, uint32_t elaps
                (int)objs[i].x_mm,
                (int)objs[i].y_mm,
                objs[i].n_points);
+    }
+
+    if (has_target) {
+        printf("[SCAN] Best can target: angle=%d deg | dist=%d mm | width=%d mm | pts=%d\r\n",
+               (int)target.angle_deg,
+               (int)target.dist_mm,
+               (int)target.width_mm,
+               target.n_points);
+    } else {
+        printf("[SCAN] Best can target: none within %d..%d mm width\r\n",
+               (int)APP_CAN_MIN_WIDTH_MM,
+               (int)APP_CAN_MAX_WIDTH_MM);
     }
 
     if (has_open) {
@@ -186,11 +203,12 @@ void app_test_process(void)
             if ((now - scan_last_log) >= APP_TEST_SCAN_LOG_PERIOD_MS) {
                 scan_last_log = now;
                 if (bsp_log_lock(20u)) {
-                    printf("[SCAN] t=%lu ms | sweep=%d deg | samples=%d | yaw=%d deg\r\n",
+                    printf("[SCAN] t=%lu ms | sweep=%d deg | samples=%d | yaw=%d deg | tof=%d mm\r\n",
                            (unsigned long)elapsed,
                            (int)app_sensors_scan_get_progress_deg(),
                            app_sensors_scan_get_sample_count(),
-                           (int)app_motion_get_heading_deg());
+                           (int)app_motion_get_heading_deg(),
+                           app_sensors_get_distance_mm());
                     bsp_log_unlock();
                 }
             }

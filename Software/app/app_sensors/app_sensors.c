@@ -33,6 +33,12 @@ void app_sensors_process(void)
 
         if (heading_fn != NULL) {
             bsp_sensors_tof_scan_step(heading_fn());
+            int last_mm = bsp_sensors_tof_scan_get_last_dist_mm();
+            if (last_mm > 0) {
+                taskENTER_CRITICAL();
+                cached_tof_mm = last_mm;
+                taskEXIT_CRITICAL();
+            }
         }
     }
 
@@ -196,6 +202,25 @@ int app_sensors_scan_get_objects(app_scan_object_t *objs, int max_obj)
         app_sensors_sort_objects(objs, k);
     }
     return k;
+}
+
+bool app_sensors_scan_find_target(float min_width_mm,
+                                  float max_width_mm,
+                                  app_scan_object_t *out)
+{
+    if (out == NULL || min_width_mm > max_width_mm) {
+        return false;
+    }
+
+    app_scan_object_t list[16];
+    int k = app_sensors_scan_get_objects(list, 16);
+    for (int i = 0; i < k; i++) {
+        if (list[i].width_mm >= min_width_mm && list[i].width_mm <= max_width_mm) {
+            *out = list[i];
+            return true;
+        }
+    }
+    return false;
 }
 
 bool app_sensors_scan_find_open_angle(int clear_dist_mm,

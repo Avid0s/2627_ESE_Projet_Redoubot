@@ -25,12 +25,19 @@ void            app_sensors_set_scan_hooks(const app_scan_hooks_t *hooks);
 int             app_sensors_scan(app_scan_object_t *objs, int max_obj);
 bool            app_sensors_find_nearest(app_scan_object_t *obj);
 
+/* Default chord-width bounds (mm) to distinguish a soda can from walls/noise */
+#define APP_CAN_MIN_WIDTH_MM 20.0f
+#define APP_CAN_MAX_WIDTH_MM 160.0f
+
 /* Non-blocking ToF scan (stepped automatically by app_sensors_process() using scan_hooks.heading_deg) */
 bool             app_sensors_scan_start(float initial_heading_deg);
 void             app_sensors_scan_abort(void);
 bool             app_sensors_scan_is_active(void);
 app_scan_state_t app_sensors_scan_get_state(void);
 int              app_sensors_scan_get_objects(app_scan_object_t *objs, int max_obj);
+bool             app_sensors_scan_find_target(float min_width_mm,
+                                              float max_width_mm,
+                                              app_scan_object_t *out);
 bool             app_sensors_scan_find_open_angle(int clear_dist_mm,
                                                   float *out_angle_deg,
                                                   int *out_dist_mm);
