@@ -389,7 +389,8 @@ void HAL_TIM_MspPostInit(TIM_HandleTypeDef* htim)
     HAL_GPIO_Init(PWM_NEOPIXEL_GPIO_Port, &GPIO_InitStruct);
 
     /* USER CODE BEGIN TIM3_MspPostInit 1 */
-
+    GPIO_InitStruct.Pull = GPIO_PULLDOWN;
+    HAL_GPIO_Init(PWM_NEOPIXEL_GPIO_Port, &GPIO_InitStruct);
     /* USER CODE END TIM3_MspPostInit 1 */
   }
   else if(htim->Instance==TIM15)

@@ -55,7 +55,10 @@ HAL_StatusTypeDef BQ25896_Init(I2C_HandleTypeDef *hi2c, BQ25896_Status_t *status
     uint8_t ichg_code = (uint8_t)(charge_current_ma / 64U);
     if (BQ25896_UpdateBits(hi2c, BQ25896_REG04_ICHG, 0x7FU, ichg_code) != HAL_OK) return HAL_ERROR;
 
-    // 7. Activer la conversion ADC en mode continu (1 Hz) pour lire VBAT et VBUS (REG02, bits [7:6] = 11)
+    // 7. Augmenter la limite de courant Boost OTG (REG0A, bits [2:0] = 111 -> 2.45 A) pour éviter BOOST_FAULT à l'allumage
+    if (BQ25896_UpdateBits(hi2c, BQ25896_REG0A_BOOST_CTRL, 0x07U, 0x07U) != HAL_OK) return HAL_ERROR;
+
+    // 8. Activer la conversion ADC en mode continu (1 Hz) pour lire VBAT et VBUS (REG02, bits [7:6] = 11)
     if (BQ25896_UpdateBits(hi2c, BQ25896_REG02_ADC_CTRL, 0xC0U, 0xC0U) != HAL_OK) return HAL_ERROR;
 
     return BQ25896_Update(hi2c, status);

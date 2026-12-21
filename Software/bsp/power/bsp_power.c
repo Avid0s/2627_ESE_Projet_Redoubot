@@ -16,22 +16,31 @@ extern I2C_HandleTypeDef hi2c3; /* BQ27220 fuel gauge */
 
 static BQ25896_Status_t raw_charger  = {0};
 static BQ27220_Data_t   raw_gauge    = {0};
+static I2C_HandleTypeDef *fg_i2c     = &hi2c1;
 static uint32_t         last_poll_ms = 0u;
 
 bool bsp_power_init(void)
 {
+    HAL_GPIO_WritePin(GPIO_OTG_EN_GPIO_Port, GPIO_OTG_EN_Pin, GPIO_PIN_RESET);
     HAL_StatusTypeDef bms_st = BQ25896_Init(&hi2c1, &raw_charger, BSP_POWER_CHARGE_CURRENT_MA);
 
-    /* Enable 5V OTG boost hardware pin + register bit if charger is present */
-    HAL_GPIO_WritePin(GPIO_OTG_EN_GPIO_Port, GPIO_OTG_EN_Pin, GPIO_PIN_SET);
+    /* Keep OTG off if USB is already connected; otherwise enable 5V OTG boost */
     if (raw_charger.is_present) {
-        (void)BQ25896_SetOtgEnable(&hi2c1, true);
+        (void)BQ25896_SetOtgEnable(&hi2c1, false);
+        HAL_Delay(150);
         (void)BQ25896_Update(&hi2c1, &raw_charger);
+        if (!raw_charger.vbus_connected) {
+            HAL_GPIO_WritePin(GPIO_OTG_EN_GPIO_Port, GPIO_OTG_EN_Pin, GPIO_PIN_SET);
+            (void)BQ25896_SetOtgEnable(&hi2c1, true);
+            (void)BQ25896_Update(&hi2c1, &raw_charger);
+        }
     }
 
-    HAL_StatusTypeDef fg_st = HAL_ERROR;
-    if (bsp_i2c3_lock(100u)) {
-        fg_st = BQ27220_Init(&hi2c3, &raw_gauge, BSP_POWER_DESIGN_CAP_MAH);
+    fg_i2c = &hi2c1;
+    HAL_StatusTypeDef fg_st = BQ27220_Init(fg_i2c, &raw_gauge, BSP_POWER_DESIGN_CAP_MAH);
+    if (!raw_gauge.is_present && bsp_i2c3_lock(100u)) {
+        fg_i2c = &hi2c3;
+        fg_st  = BQ27220_Init(fg_i2c, &raw_gauge, BSP_POWER_DESIGN_CAP_MAH);
         bsp_i2c3_unlock();
     }
     last_poll_ms = bsp_get_tick();
@@ -52,15 +61,27 @@ void bsp_power_process(void)
     if (raw_charger.is_present) {
         BQ25896_Status_t tmp_charger = raw_charger;
         if (BQ25896_Update(&hi2c1, &tmp_charger) == HAL_OK) {
+            if (!tmp_charger.vbus_connected && !tmp_charger.otg_active) {
+                HAL_GPIO_WritePin(GPIO_OTG_EN_GPIO_Port, GPIO_OTG_EN_Pin, GPIO_PIN_SET);
+                (void)BQ25896_SetOtgEnable(&hi2c1, true);
+                (void)BQ25896_Update(&hi2c1, &tmp_charger);
+            }
             taskENTER_CRITICAL();
             raw_charger = tmp_charger;
             taskEXIT_CRITICAL();
         }
     }
-    if (raw_gauge.is_present && bsp_i2c3_lock(20u)) {
+    if (raw_gauge.is_present) {
         BQ27220_Data_t tmp_gauge = raw_gauge;
-        HAL_StatusTypeDef st = BQ27220_Update(&hi2c3, &tmp_gauge);
-        bsp_i2c3_unlock();
+        HAL_StatusTypeDef st = HAL_ERROR;
+        if (fg_i2c == &hi2c3) {
+            if (bsp_i2c3_lock(20u)) {
+                st = BQ27220_Update(&hi2c3, &tmp_gauge);
+                bsp_i2c3_unlock();
+            }
+        } else {
+            st = BQ27220_Update(fg_i2c, &tmp_gauge);
+        }
         if (st == HAL_OK) {
             taskENTER_CRITICAL();
             raw_gauge = tmp_gauge;
