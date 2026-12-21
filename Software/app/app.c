@@ -378,53 +378,53 @@ static void step_depot(uint32_t now)
 
 static void app_io_task(void *arg)
 {
-    app_io_set_led_color(255u, 255u, 255u);
-    app_io_set_led_mode(APP_IO_LED_MODE_SOLID);
-}
-
-static void set_neopixel_off(void)
-{
-    app_io_set_led_mode(APP_IO_LED_MODE_OFF);
-}
-
-static void set_neopixel_blink_red(void)
-{
-    app_io_set_led_color(255u, 0u, 0u);
-    app_io_set_led_period(250u);
-    app_io_set_led_mode(APP_IO_LED_MODE_BLINK);
-}
-
-static void get_zone_coords(app_color_t color)
-{
-    size_t idx = (size_t)color;
-    if (idx >= (sizeof(zone_table) / sizeof(zone_table[0]))) {
-        idx = APP_COLOR_UNKNOWN;
+    (void)arg;
+    TickType_t last_wake = xTaskGetTickCount();
+    for (;;) {
+        app_io_process();
+        vTaskDelayUntil(&last_wake, pdMS_TO_TICKS(APP_PERIOD_IO_MS));
     }
-    app_motion_set_target_xy(zone_table[idx].x_mm, zone_table[idx].y_mm);
 }
 
-static bool is_battery_critical(void)
+static void app_motion_task(void *arg)
 {
-    if (app_power_is_usb_connected()) {
-        return false;
+    (void)arg;
+    TickType_t last_wake = xTaskGetTickCount();
+    for (;;) {
+        app_motion_process();
+        vTaskDelayUntil(&last_wake, pdMS_TO_TICKS(APP_PERIOD_MOTION_MS));
     }
-    bsp_battery_data_t batt = {0};
-    app_power_get_battery(&batt);
-    if (!batt.is_present) {
-        return false;
-    }
-    return (batt.soc_percent < APP_SOC_MIN_PCT);
 }
+
+static void app_sensors_task(void *arg)
+{
+    (void)arg;
+    TickType_t last_wake = xTaskGetTickCount();
+    for (;;) {
+        app_sensors_process();
+        vTaskDelayUntil(&last_wake, pdMS_TO_TICKS(APP_PERIOD_SENSORS_MS));
+    }
+}
+
+static void app_power_task(void *arg)
+{
+    (void)arg;
+    TickType_t last_wake = xTaskGetTickCount();
+    for (;;) {
+        app_power_process();
+        vTaskDelayUntil(&last_wake, pdMS_TO_TICKS(APP_PERIOD_POWER_MS));
+    }
+}
+
+static void app_main_task(void *arg)
+{
+    (void)arg;
+    TickType_t last_wake = xTaskGetTickCount();
 
     for (;;) {
         flush_log_one();
 
         uint32_t now = bsp_get_tick();
-        bool tick_20ms = false;
-        if ((now - last_20ms_tick) >= APP_TICK_20MS_PERIOD_MS) {
-            last_20ms_tick = now;
-            tick_20ms = true;
-        }
 
         if (app_get_state() != APP_STATE_ERREUR_CRITIQUE && is_battery_critical()) {
             app_motion_set_mode(APP_MOTION_STOP);
@@ -439,11 +439,11 @@ static bool is_battery_critical(void)
                     break;
 
                 case APP_STATE_RECHERCHE:
-                    step_recherche(tick_20ms, tof_mm);
+                    step_recherche(tof_mm);
                     break;
 
                 case APP_STATE_APPROCHE:
-                    step_approche(tick_20ms, tof_mm);
+                    step_approche(tof_mm);
                     break;
 
                 case APP_STATE_SAISIE_ET_LECTURE:
@@ -477,7 +477,6 @@ void app_init(void)
     app_sensors_init();
     app_power_init();
 
-    last_20ms_tick = bsp_get_tick();
     enter_state(APP_STATE_INIT);
 
     configASSERT(xTaskCreate(app_io_task,      "IO",      APP_TASK_STACK_IO,      NULL, APP_TASK_PRIO_IO,      NULL) == pdPASS);

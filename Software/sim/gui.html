@@ -51,10 +51,13 @@
     border: 1px solid var(--border);
     color: var(--accent);
   }
-  .badge.IDLE { color: #60a5fa; border-color: #2563eb; }
-  .badge.ACTIVE { color: var(--green); border-color: #059669; }
-  .badge.LOW_BATTERY { color: var(--amber); border-color: #d97706; }
-  .badge.ERROR { color: var(--red); border-color: #dc2626; }
+  .badge.INIT { color: #60a5fa; border-color: #2563eb; }
+  .badge.RECHERCHE { color: var(--green); border-color: #059669; }
+  .badge.APPROCHE { color: var(--green); border-color: #059669; }
+  .badge.SAISIE_ET_LECTURE { color: var(--amber); border-color: #d97706; }
+  .badge.NAVIGATION_ZONE { color: #60a5fa; border-color: #2563eb; }
+  .badge.DEPOT { color: var(--amber); border-color: #d97706; }
+  .badge.ERREUR_CRITIQUE { color: var(--red); border-color: #dc2626; }
   main {
     flex: 1;
     display: grid;
@@ -171,7 +174,7 @@
   <h1>Redoubot Firmware Simulator</h1>
   <div class="row">
     <span class="badge" id="timeBadge">t = 0 ms</span>
-    <span class="badge" id="stateBadge">IDLE</span>
+    <span class="badge" id="stateBadge">INIT</span>
   </div>
 </header>
 <main>
@@ -197,10 +200,13 @@
     <div class="card">
       <h2>App State</h2>
       <div class="row">
-        <button onclick="sendCmd('appstate idle')">IDLE</button>
-        <button onclick="sendCmd('appstate active')">ACTIVE</button>
-        <button onclick="sendCmd('appstate low')">LOW BAT</button>
-        <button onclick="sendCmd('appstate err')">ERROR</button>
+        <button onclick="sendCmd('appstate init')">INIT</button>
+        <button onclick="sendCmd('appstate recherche')">RECHERCHE</button>
+        <button onclick="sendCmd('appstate approche')">APPROCHE</button>
+        <button onclick="sendCmd('appstate saisie')">SAISIE</button>
+        <button onclick="sendCmd('appstate nav')">NAV ZONE</button>
+        <button onclick="sendCmd('appstate depot')">DEPOT</button>
+        <button onclick="sendCmd('appstate err')">ERREUR</button>
       </div>
     </div>
 

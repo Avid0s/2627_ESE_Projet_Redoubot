@@ -35,12 +35,14 @@ static void check(bool cond, const char *name)
 static const char *state_name(app_state_t st)
 {
     switch (st) {
-        case APP_STATE_INIT:        return "INIT";
-        case APP_STATE_IDLE:        return "IDLE";
-        case APP_STATE_ACTIVE:      return "ACTIVE";
-        case APP_STATE_LOW_BATTERY: return "LOW_BATTERY";
-        case APP_STATE_ERROR:       return "ERROR";
-        default:                    return "UNKNOWN";
+        case APP_STATE_INIT:             return "INIT";
+        case APP_STATE_RECHERCHE:        return "RECHERCHE";
+        case APP_STATE_APPROCHE:         return "APPROCHE";
+        case APP_STATE_SAISIE_ET_LECTURE:return "SAISIE_ET_LECTURE";
+        case APP_STATE_NAVIGATION_ZONE:  return "NAVIGATION_ZONE";
+        case APP_STATE_DEPOT:            return "DEPOT";
+        case APP_STATE_ERREUR_CRITIQUE:  return "ERREUR_CRITIQUE";
+        default:                         return "UNKNOWN";
     }
 }
 
@@ -56,7 +58,7 @@ static int run_tests(void)
     sim_bsp_set_verbose(false);
     sim_bsp_set_init_ok(false);
     app_init();
-    check(app_get_state() == APP_STATE_ERROR, "bsp_init failure sets APP_STATE_ERROR");
+    check(app_get_state() == APP_STATE_ERREUR_CRITIQUE, "bsp_init failure sets APP_STATE_ERREUR_CRITIQUE");
     sim_rtos_stop_all();
 
     /* 2. Normal boot + low battery + USB recovery */
@@ -65,7 +67,7 @@ static int run_tests(void)
     sim_bsp_set_verbose(false);
     sim_bsp_set_init_ok(true);
     app_init();
-    check(app_get_state() == APP_STATE_IDLE, "bsp_init success sets APP_STATE_IDLE");
+    check(app_get_state() == APP_STATE_INIT, "bsp_init success sets APP_STATE_INIT");
     check(sim_rtos_get_task_count() == 5, "all 5 FreeRTOS tasks created");
 
     sim_rtos_step_to(100u);
@@ -74,12 +76,12 @@ static int run_tests(void)
     sim_bsp_set_soc(10u);
     sim_rtos_advance_ms(400u);
     check(app_power_is_low_battery(), "low battery detected at 10% SoC");
-    check(app_get_state() == APP_STATE_LOW_BATTERY, "state transitions to APP_STATE_LOW_BATTERY");
+    check(app_get_state() == APP_STATE_ERREUR_CRITIQUE, "state transitions to APP_STATE_ERREUR_CRITIQUE");
 
     sim_bsp_set_usb(true);
     sim_rtos_advance_ms(400u);
     check(app_power_is_usb_connected(), "USB connection detected");
-    check(app_get_state() == APP_STATE_IDLE, "USB recovery returns state to APP_STATE_IDLE");
+    check(app_get_state() == APP_STATE_INIT, "USB recovery returns state to APP_STATE_INIT");
 
     /* 3. DFPlayer boot sequence + pending track */
     sim_rtos_advance_ms(1200u);
@@ -138,9 +140,9 @@ static int run_tests(void)
 
     /* 7. LED rainbow mode */
     uint32_t shows_before = sim_bsp_get_state()->neo_show_count;
-    app_set_state(APP_STATE_ACTIVE);
+    app_set_state(APP_STATE_RECHERCHE);
     sim_rtos_advance_ms(200u);
-    check(sim_bsp_get_state()->neo_show_count > shows_before, "APP_STATE_ACTIVE updates NeoPixel rainbow");
+    check(sim_bsp_get_state()->neo_show_count > shows_before, "APP_STATE_RECHERCHE updates NeoPixel rainbow");
 
     sim_rtos_stop_all();
     printf("\nResults: %d passed, %d failed\n", g_pass, g_fail);
@@ -157,7 +159,7 @@ static void print_repl_help(void)
            "  stop [brake|coast]     Stop motors\n"
            "  servo <angle>          Set servo angle (0..180)\n"
            "  grip <open|obj|clear>  Control gripper object simulation\n"
-           "  state <idle|active|low|err> Set app state\n"
+           "  state <init|recherche|approche|saisie|nav|depot|err> Set app state\n"
            "  usb <0|1>              Plug/unplug USB charger\n"
            "  soc <0..100>           Set battery SoC percent\n"
            "  obs <x> <y> <r>        Add circular obstacle (mm)\n"
@@ -232,10 +234,13 @@ static void run_interactive(void)
         } else if (strcmp(cmd, "state") == 0) {
             char arg[16] = {0};
             if (sscanf(line, "%*s %15s", arg) == 1) {
-                if (strcmp(arg, "idle") == 0) app_set_state(APP_STATE_IDLE);
-                else if (strcmp(arg, "active") == 0) app_set_state(APP_STATE_ACTIVE);
-                else if (strcmp(arg, "low") == 0) app_set_state(APP_STATE_LOW_BATTERY);
-                else if (strcmp(arg, "err") == 0) app_set_state(APP_STATE_ERROR);
+                if (strcmp(arg, "init") == 0) app_set_state(APP_STATE_INIT);
+                else if (strcmp(arg, "recherche") == 0) app_set_state(APP_STATE_RECHERCHE);
+                else if (strcmp(arg, "approche") == 0) app_set_state(APP_STATE_APPROCHE);
+                else if (strcmp(arg, "saisie") == 0) app_set_state(APP_STATE_SAISIE_ET_LECTURE);
+                else if (strcmp(arg, "nav") == 0) app_set_state(APP_STATE_NAVIGATION_ZONE);
+                else if (strcmp(arg, "depot") == 0) app_set_state(APP_STATE_DEPOT);
+                else if (strcmp(arg, "err") == 0) app_set_state(APP_STATE_ERREUR_CRITIQUE);
             }
         } else if (strcmp(cmd, "usb") == 0) {
             int v = 0;
@@ -391,10 +396,13 @@ static void run_server(void)
         } else if (strcmp(cmd, "appstate") == 0) {
             char arg[16] = {0};
             if (sscanf(line, "%*s %15s", arg) == 1) {
-                if (strcmp(arg, "idle") == 0) app_set_state(APP_STATE_IDLE);
-                else if (strcmp(arg, "active") == 0) app_set_state(APP_STATE_ACTIVE);
-                else if (strcmp(arg, "low") == 0) app_set_state(APP_STATE_LOW_BATTERY);
-                else if (strcmp(arg, "err") == 0) app_set_state(APP_STATE_ERROR);
+                if (strcmp(arg, "init") == 0) app_set_state(APP_STATE_INIT);
+                else if (strcmp(arg, "recherche") == 0) app_set_state(APP_STATE_RECHERCHE);
+                else if (strcmp(arg, "approche") == 0) app_set_state(APP_STATE_APPROCHE);
+                else if (strcmp(arg, "saisie") == 0) app_set_state(APP_STATE_SAISIE_ET_LECTURE);
+                else if (strcmp(arg, "nav") == 0) app_set_state(APP_STATE_NAVIGATION_ZONE);
+                else if (strcmp(arg, "depot") == 0) app_set_state(APP_STATE_DEPOT);
+                else if (strcmp(arg, "err") == 0) app_set_state(APP_STATE_ERREUR_CRITIQUE);
             }
             print_json_state(NULL, 0);
         } else if (strcmp(cmd, "usb") == 0) {
