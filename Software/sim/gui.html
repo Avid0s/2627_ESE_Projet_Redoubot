@@ -1,0 +1,562 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Redoubot Simulator</title>
+<style>
+  :root {
+    --bg: #0f141b;
+    --panel: #161d27;
+    --panel2: #1c2533;
+    --border: #2a3649;
+    --text: #e6edf6;
+    --muted: #8ea0b8;
+    --accent: #38bdf8;
+    --green: #34d399;
+    --amber: #fbbf24;
+    --red: #f87171;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: Inter, system-ui, -apple-system, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 18px;
+    background: var(--panel);
+    border-bottom: 1px solid var(--border);
+  }
+  header h1 {
+    margin: 0;
+    font-size: 16px;
+    font-weight: 600;
+    letter-spacing: 0.2px;
+  }
+  .badge {
+    font-size: 11px;
+    font-weight: 600;
+    padding: 3px 9px;
+    border-radius: 999px;
+    background: var(--panel2);
+    border: 1px solid var(--border);
+    color: var(--accent);
+  }
+  .badge.IDLE { color: #60a5fa; border-color: #2563eb; }
+  .badge.ACTIVE { color: var(--green); border-color: #059669; }
+  .badge.LOW_BATTERY { color: var(--amber); border-color: #d97706; }
+  .badge.ERROR { color: var(--red); border-color: #dc2626; }
+  main {
+    flex: 1;
+    display: grid;
+    grid-template-columns: 1fr 360px;
+    min-height: 0;
+  }
+  .arena-wrap {
+    position: relative;
+    background: #0b1016;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 0;
+  }
+  canvas {
+    width: 100%;
+    height: 100%;
+    display: block;
+    cursor: crosshair;
+  }
+  .arena-hint {
+    position: absolute;
+    left: 12px;
+    bottom: 10px;
+    font-size: 11px;
+    color: var(--muted);
+    background: rgba(15, 20, 27, 0.8);
+    padding: 4px 8px;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    pointer-events: none;
+  }
+  aside {
+    background: var(--panel);
+    border-left: 1px solid var(--border);
+    padding: 12px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .card {
+    background: var(--panel2);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 10px;
+  }
+  .card h2 {
+    margin: 0 0 8px 0;
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.7px;
+    color: var(--muted);
+  }
+  .row {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+  button {
+    background: #233043;
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    padding: 6px 10px;
+    font-size: 12px;
+    cursor: pointer;
+    transition: background 0.12s, border-color 0.12s;
+  }
+  button:hover { background: #2d3e56; border-color: #3f5370; }
+  button.primary { background: #0284c7; border-color: #0ea5e9; }
+  button.primary:hover { background: #0369a1; }
+  button.danger { background: #7f1d1d; border-color: #dc2626; }
+  button.active-btn { background: #065f46; border-color: var(--green); }
+  .dpad {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 6px;
+    max-width: 210px;
+  }
+  .telemetry {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 5px 10px;
+    font-size: 12px;
+  }
+  .kv {
+    display: flex;
+    justify-content: space-between;
+    border-bottom: 1px dashed rgba(142,160,184,0.16);
+    padding-bottom: 2px;
+  }
+  .kv span:first-child { color: var(--muted); }
+  .kv span:last-child { font-variant-numeric: tabular-nums; font-weight: 500; }
+  input[type=range] { flex: 1; accent-color: var(--accent); }
+  .logbox {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 10.5px;
+    line-height: 1.35;
+    background: #0d1218;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 6px;
+    height: 110px;
+    overflow-y: auto;
+    color: #9fb2c9;
+    white-space: pre-wrap;
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>Redoubot Firmware Simulator</h1>
+  <div class="row">
+    <span class="badge" id="timeBadge">t = 0 ms</span>
+    <span class="badge" id="stateBadge">IDLE</span>
+  </div>
+</header>
+<main>
+  <div class="arena-wrap">
+    <canvas id="arena"></canvas>
+    <div class="arena-hint">Click arena to add obstacle · WASD / Arrow keys to drive · Space to stop</div>
+  </div>
+  <aside>
+    <div class="card">
+      <h2>Simulation</h2>
+      <div class="row" style="margin-bottom:8px;">
+        <button id="playBtn" class="primary">Pause</button>
+        <button id="stepBtn">Step +50ms</button>
+        <button id="resetBtn" class="danger">Reset</button>
+      </div>
+      <div class="row">
+        <span style="font-size:12px;color:var(--muted);">Speed:</span>
+        <input id="speedSlider" type="range" min="0.25" max="4" step="0.25" value="1">
+        <span id="speedVal" style="font-size:12px;width:36px;text-align:right;">1.0x</span>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>App State</h2>
+      <div class="row">
+        <button onclick="sendCmd('appstate idle')">IDLE</button>
+        <button onclick="sendCmd('appstate active')">ACTIVE</button>
+        <button onclick="sendCmd('appstate low')">LOW BAT</button>
+        <button onclick="sendCmd('appstate err')">ERROR</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Drive Control</h2>
+      <div class="dpad">
+        <div></div>
+        <button onmousedown="drive(500,500)" onmouseup="stopDrive()" ontouchstart="drive(500,500)" ontouchend="stopDrive()">Fwd</button>
+        <div></div>
+        <button onmousedown="drive(-350,350)" onmouseup="stopDrive()" ontouchstart="drive(-350,350)" ontouchend="stopDrive()">Left</button>
+        <button onclick="stopDrive()" class="danger">Stop</button>
+        <button onmousedown="drive(350,-350)" onmouseup="stopDrive()" ontouchstart="drive(350,-350)" ontouchend="stopDrive()">Right</button>
+        <div></div>
+        <button onmousedown="drive(-500,-500)" onmouseup="stopDrive()" ontouchstart="drive(-500,-500)" ontouchend="stopDrive()">Back</button>
+        <div></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Gripper &amp; Arena</h2>
+      <div class="row">
+        <button onclick="sendCmd('grip open')">Open</button>
+        <button onclick="toggleObj()" id="objBtn">Place Object</button>
+        <button onclick="runScan()" class="primary">ToF Scan 360°</button>
+        <button onclick="sendCmd('clearobs')">Clear Obs</button>
+        <button onclick="trail=[]">Clear Trail</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Power</h2>
+      <div class="row" style="margin-bottom:6px;">
+        <button id="usbBtn" onclick="toggleUsb()">USB: OFF</button>
+        <span style="font-size:12px;color:var(--muted);">SoC:</span>
+        <input id="socSlider" type="range" min="0" max="100" value="85" onchange="sendCmd('soc ' + this.value)">
+        <span id="socVal" style="font-size:12px;width:36px;text-align:right;">85%</span>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Telemetry</h2>
+      <div class="telemetry">
+        <div class="kv"><span>X / Y</span><span id="tPos">0, 0</span></div>
+        <div class="kv"><span>Heading</span><span id="tHdg">0°</span></div>
+        <div class="kv"><span>Motors</span><span id="tMot">0, 0</span></div>
+        <div class="kv"><span>Encoders</span><span id="tEnc">0, 0</span></div>
+        <div class="kv"><span>ToF</span><span id="tTof">-</span></div>
+        <div class="kv"><span>Servo</span><span id="tSrv">0°</span></div>
+        <div class="kv"><span>Gripper</span><span id="tGrp">OPEN</span></div>
+        <div class="kv"><span>APDS Prox</span><span id="tApds">0</span></div>
+        <div class="kv"><span>Battery</span><span id="tBat">-</span></div>
+        <div class="kv"><span>Audio</span><span id="tAud">-</span></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Firmware Log</h2>
+      <div class="logbox" id="logBox"></div>
+    </div>
+  </aside>
+</main>
+
+<script>
+const canvas = document.getElementById('arena');
+const ctx = canvas.getContext('2d');
+
+let state = null;
+let playing = true;
+let speed = 1.0;
+let trail = [];
+let scanPoints = [];
+let objPresent = false;
+let busy = false;
+let activeKeyCmd = null;
+
+const SCALE = 0.55; // px per mm
+const GRIP_NAMES = ['OPEN', 'CLOSING', 'HOLDING'];
+
+function resizeCanvas() {
+  const rect = canvas.parentElement.getBoundingClientRect();
+  canvas.width = rect.width * devicePixelRatio;
+  canvas.height = rect.height * devicePixelRatio;
+  ctx.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0);
+}
+window.addEventListener('resize', resizeCanvas);
+resizeCanvas();
+
+function worldToScreen(x, y) {
+  const w = canvas.clientWidth;
+  const h = canvas.clientHeight;
+  return [w / 2 + x * SCALE, h / 2 - y * SCALE];
+}
+
+function screenToWorld(sx, sy) {
+  const w = canvas.clientWidth;
+  const h = canvas.clientHeight;
+  return [(sx - w / 2) / SCALE, -(sy - h / 2) / SCALE];
+}
+
+async function sendCmd(cmd) {
+  const res = await fetch('/api/cmd', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ cmd })
+  });
+  const data = await res.json();
+  if (data.state) {
+    applyState(data.state);
+  }
+  if (data.logs) {
+    const lb = document.getElementById('logBox');
+    lb.textContent = data.logs.join('\n');
+    lb.scrollTop = lb.scrollHeight;
+  }
+}
+
+function applyState(s) {
+  state = s;
+  if (s.scan && s.scan.length > 0) {
+    scanPoints = s.scan;
+  }
+  const last = trail[trail.length - 1];
+  if (!last || Math.hypot(s.x - last.x, s.y - last.y) > 4) {
+    trail.push({ x: s.x, y: s.y });
+    if (trail.length > 600) trail.shift();
+  }
+  document.getElementById('timeBadge').textContent = `t = ${s.t} ms`;
+  const sb = document.getElementById('stateBadge');
+  sb.textContent = s.state;
+  sb.className = 'badge ' + s.state;
+  document.getElementById('tPos').textContent = `${s.x.toFixed(0)}, ${s.y.toFixed(0)} mm`;
+  document.getElementById('tHdg').textContent = `${s.heading.toFixed(1)}°`;
+  document.getElementById('tMot').textContent = `${s.motor_l}, ${s.motor_r}`;
+  document.getElementById('tEnc').textContent = `${s.enc_l}, ${s.enc_r}`;
+  document.getElementById('tTof').textContent = s.tof >= 8000 ? 'no target' : `${s.tof} mm`;
+  document.getElementById('tSrv').textContent = `${s.servo}°`;
+  document.getElementById('tGrp').textContent = GRIP_NAMES[s.gripper] || s.gripper;
+  document.getElementById('tApds').textContent = s.apds_prox;
+  document.getElementById('tBat').textContent = `${s.soc}% ${s.vbat}mV`;
+  document.getElementById('tAud').textContent = s.audio_ready ? `trk ${s.audio_track} v${s.audio_vol}` : 'booting';
+  document.getElementById('usbBtn').textContent = `USB: ${s.usb ? 'ON' : 'OFF'}`;
+  document.getElementById('usbBtn').className = s.usb ? 'active-btn' : '';
+  document.getElementById('socSlider').value = s.soc;
+  document.getElementById('socVal').textContent = `${s.soc}%`;
+  draw();
+}
+
+function draw() {
+  const w = canvas.clientWidth;
+  const h = canvas.clientHeight;
+  ctx.clearRect(0, 0, w, h);
+
+  // Grid (100mm)
+  ctx.strokeStyle = 'rgba(148,163,184,0.08)';
+  ctx.lineWidth = 1;
+  const stepPx = 100 * SCALE;
+  const cx = w / 2, cy = h / 2;
+  for (let x = cx % stepPx; x < w; x += stepPx) {
+    ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke();
+  }
+  for (let y = cy % stepPx; y < h; y += stepPx) {
+    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
+  }
+  // Origin axes
+  ctx.strokeStyle = 'rgba(148,163,184,0.22)';
+  ctx.beginPath(); ctx.moveTo(cx, 0); ctx.lineTo(cx, h); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(0, cy); ctx.lineTo(w, cy); ctx.stroke();
+
+  if (!state) return;
+
+  // Trail
+  if (trail.length > 1) {
+    ctx.strokeStyle = 'rgba(56,189,248,0.45)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    trail.forEach((p, i) => {
+      const [sx, sy] = worldToScreen(p.x, p.y);
+      if (i === 0) ctx.moveTo(sx, sy); else ctx.lineTo(sx, sy);
+    });
+    ctx.stroke();
+  }
+
+  // Obstacles
+  (state.obstacles || []).forEach(o => {
+    const [sx, sy] = worldToScreen(o.x, o.y);
+    ctx.fillStyle = 'rgba(248,113,113,0.18)';
+    ctx.strokeStyle = '#f87171';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(sx, sy, o.r * SCALE, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  });
+
+  // Scan hits
+  scanPoints.forEach(p => {
+    const [sx, sy] = worldToScreen(p.x, p.y);
+    ctx.fillStyle = '#34d399';
+    ctx.beginPath();
+    ctx.arc(sx, sy, 5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#a7f3d0';
+    ctx.font = '11px monospace';
+    ctx.fillText(`${Math.round(p.dist)}mm`, sx + 8, sy - 6);
+  });
+
+  // ToF laser beam
+  const [rx, ry] = worldToScreen(state.x, state.y);
+  const rad = -state.heading * Math.PI / 180;
+  const hit = state.tof >= 0 && state.tof < 8000;
+  const beamLen = (hit ? state.tof : 900) * SCALE;
+  ctx.save();
+  ctx.setLineDash(hit ? [] : [6, 6]);
+  ctx.strokeStyle = hit ? 'rgba(52,211,153,0.85)' : 'rgba(52,211,153,0.28)';
+  ctx.lineWidth = hit ? 2 : 1.5;
+  ctx.beginPath();
+  ctx.moveTo(rx, ry);
+  ctx.lineTo(rx + Math.cos(rad) * beamLen, ry + Math.sin(rad) * beamLen);
+  ctx.stroke();
+  ctx.restore();
+  if (hit) {
+    ctx.fillStyle = '#34d399';
+    ctx.beginPath();
+    ctx.arc(rx + Math.cos(rad) * beamLen, ry + Math.sin(rad) * beamLen, 4, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Robot body
+  ctx.save();
+  ctx.translate(rx, ry);
+  ctx.rotate(rad);
+
+  const bodyR = 52 * SCALE;
+  // Wheels
+  ctx.fillStyle = '#0f172a';
+  ctx.strokeStyle = '#94a3b8';
+  ctx.lineWidth = 1.5;
+  ctx.fillRect(-18, -bodyR - 6, 36, 8);
+  ctx.strokeRect(-18, -bodyR - 6, 36, 8);
+  ctx.fillRect(-18, bodyR - 2, 36, 8);
+  ctx.strokeRect(-18, bodyR - 2, 36, 8);
+
+  // Chassis circle
+  ctx.fillStyle = '#1e293b';
+  ctx.strokeStyle = '#38bdf8';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(0, 0, bodyR, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  // Gripper jaws driven by servo angle (40 closed .. 120 open)
+  const normOpen = Math.max(0, Math.min(1, (state.servo - 40) / 80));
+  const jawAngle = 0.08 + normOpen * 0.45;
+  ctx.strokeStyle = '#e2e8f0';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(bodyR - 3, -5);
+  ctx.lineTo(bodyR + 18 * Math.cos(jawAngle), -5 - 18 * Math.sin(jawAngle));
+  ctx.moveTo(bodyR - 3, 5);
+  ctx.lineTo(bodyR + 18 * Math.cos(jawAngle), 5 + 18 * Math.sin(jawAngle));
+  ctx.stroke();
+
+  // Direction arrow
+  ctx.fillStyle = '#38bdf8';
+  ctx.beginPath();
+  ctx.moveTo(bodyR - 4, 0);
+  ctx.lineTo(bodyR - 14, -6);
+  ctx.lineTo(bodyR - 14, 6);
+  ctx.closePath();
+  ctx.fill();
+
+  // 12-LED NeoPixel ring
+  const leds = state.leds || [];
+  const ringR = bodyR * 0.6;
+  for (let i = 0; i < leds.length; i++) {
+    const a = (i / leds.length) * Math.PI * 2;
+    const [r, g, b] = leds[i];
+    const lit = (r + g + b) > 5;
+    ctx.fillStyle = lit ? `rgb(${Math.min(255,r*2)},${Math.min(255,g*2)},${Math.min(255,b*2)})` : '#0f172a';
+    ctx.beginPath();
+    ctx.arc(Math.cos(a) * ringR, Math.sin(a) * ringR, 3.6, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+function drive(l, r) { sendCmd(`drive ${l} ${r}`); }
+function stopDrive() { sendCmd('stop'); }
+function toggleObj() {
+  objPresent = !objPresent;
+  document.getElementById('objBtn').textContent = objPresent ? 'Remove Object' : 'Place Object';
+  document.getElementById('objBtn').className = objPresent ? 'active-btn' : '';
+  sendCmd(objPresent ? 'grip obj' : 'grip clear');
+}
+function toggleUsb() {
+  sendCmd(`usb ${state && state.usb ? 0 : 1}`);
+}
+function runScan() {
+  scanPoints = [];
+  sendCmd('scan');
+}
+
+document.getElementById('playBtn').onclick = () => {
+  playing = !playing;
+  document.getElementById('playBtn').textContent = playing ? 'Pause' : 'Play';
+};
+document.getElementById('stepBtn').onclick = () => sendCmd('step 50');
+document.getElementById('resetBtn').onclick = () => {
+  trail = []; scanPoints = []; objPresent = false;
+  document.getElementById('objBtn').textContent = 'Place Object';
+  document.getElementById('objBtn').className = '';
+  sendCmd('reset');
+};
+document.getElementById('speedSlider').oninput = (e) => {
+  speed = parseFloat(e.target.value);
+  document.getElementById('speedVal').textContent = speed.toFixed(1) + 'x';
+};
+
+canvas.addEventListener('click', (e) => {
+  const rect = canvas.getBoundingClientRect();
+  const [wx, wy] = screenToWorld(e.clientX - rect.left, e.clientY - rect.top);
+  sendCmd(`obs ${wx.toFixed(1)} ${wy.toFixed(1)} 40`);
+});
+
+window.addEventListener('keydown', (e) => {
+  if (e.repeat) return;
+  let cmd = null;
+  if (e.key === 'w' || e.key === 'W' || e.key === 'ArrowUp') cmd = 'drive 550 550';
+  else if (e.key === 's' || e.key === 'S' || e.key === 'ArrowDown') cmd = 'drive -550 -550';
+  else if (e.key === 'a' || e.key === 'A' || e.key === 'ArrowLeft') cmd = 'drive -350 350';
+  else if (e.key === 'd' || e.key === 'D' || e.key === 'ArrowRight') cmd = 'drive 350 -350';
+  else if (e.key === ' ') { e.preventDefault(); cmd = 'stop'; }
+  if (cmd) { activeKeyCmd = e.key; sendCmd(cmd); }
+});
+window.addEventListener('keyup', (e) => {
+  if (activeKeyCmd === e.key) {
+    activeKeyCmd = null;
+    sendCmd('stop');
+  }
+});
+
+async function loop() {
+  if (playing && !busy) {
+    busy = true;
+    try {
+      const dt = Math.max(10, Math.round(40 * speed));
+      await sendCmd(`step ${dt}`);
+    } finally {
+      busy = false;
+    }
+  }
+  setTimeout(loop, 40);
+}
+
+sendCmd('state').then(() => loop());
+</script>
+</body>
+</html>
